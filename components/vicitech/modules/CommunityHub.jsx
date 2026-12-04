@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RevealOnScroll } from "@/components/ui/RevealOnScroll";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import {
   MessageSquare, ThumbsUp, Share2, Tag, User, Users, Award, PenSquare, Search, Image as ImageIcon, Send,
   CheckCircle2, HelpCircle, BookOpen, Cpu, Megaphone, X, LoaderCircle, Video, AlertCircle, Smile,
-  Gamepad2, Code2, Palette, Laugh, Flag, ChevronDown, ChevronUp,
+  Gamepad2, Code2, Palette, Laugh, Flag, ChevronDown, ChevronUp, Bookmark, ArrowUpRight,
 } from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -23,6 +24,14 @@ import {
   resolveProfileVisualStyleFromRow,
   seedProfileVisualStyleCache,
 } from "@/lib/profile/profile-visual-style-service";
+import {
+  COMMUNITY_BOOKMARKS_STORAGE_KEY,
+  COMMUNITY_BOOKMARKS_UPDATED_EVENT,
+  extractHardwareSpecs,
+  loadCommunityBookmarks,
+  resolveCommunityPostHref,
+  toggleCommunityBookmark,
+} from "@/lib/community/community-posts";
 import {
   CommentGifDisplay,
   CommunityGifPicker,
@@ -106,6 +115,7 @@ function mapDatabasePost(row) {
         : rawUrls.length > 0
           ? "image"
           : null;
+  const { specs: hardwareSpecsList, cost: hardwareSpecsCost } = extractHardwareSpecs(row.hardware_specs);
   return {
     id: row.id,
     by: row.user_id || "member",
@@ -121,6 +131,8 @@ function mapDatabasePost(row) {
     comments: [],
     mediaUrls: rawUrls,
     mediaType,
+    specs: hardwareSpecsList.length > 0 ? hardwareSpecsList : undefined,
+    cost: hardwareSpecsCost ?? undefined,
   };
 }
 
@@ -666,9 +678,20 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
 
 /* ───────────────────────── Post card ───────────────────────── */
 
-const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolve, onOpenMedia }) {
-  const { t } = useLanguage();
+const PostCard = memo(function PostCard({
+  post,
+  onLike,
+  onComment,
+  onTag,
+  resolve,
+  onOpenMedia,
+  bookmarked = false,
+  onBookmark,
+}) {
+  const router = useRouter();
+  const { t, isEnglish } = useLanguage();
   const com = t.routes.community;
+  const postHref = resolveCommunityPostHref(post.id);
   const [open, setOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [mediaUnavailable, setMediaUnavailable] = useState(false);
@@ -706,11 +729,27 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
 
   const share = async () => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const postUrl = `${origin}${postHref}`;
     const text = post.specs
-      ? `${post.title}\n${post.specs.map(([k, v]) => `${k}: ${v}`).join("\n")}${post.cost ? `\nTotal: ${idr(post.cost)}` : ""}`
-      : `${post.title}\n${origin}/community`;
+      ? `${post.title}\n${post.specs.map(([k, v]) => `${k}: ${v}`).join("\n")}${post.cost ? `\nTotal: ${idr(post.cost)}` : ""}\n${postUrl}`
+      : `${post.title}\n${postUrl}`;
     try { await navigator.clipboard.writeText(text); setShareNote("Tautan disalin ke papan klip"); }
     catch { setShareNote("Fitur salin tidak tersedia di browser ini"); }
+  };
+
+  const handleCardClick = (event) => {
+    if (event.defaultPrevented) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const selection = typeof window !== "undefined" ? window.getSelection()?.toString() : "";
+    if (selection && selection.trim().length > 0) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("a, button, input, textarea, select, video, audio, label, [role='button'], [role='dialog']")
+    ) {
+      return;
+    }
+    router.push(postHref);
   };
 
   const submitComment = async (e) => {
@@ -806,7 +845,8 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
   const action = `vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:min-h-10 sm:px-3 sm:text-sm ${focusRing}`;
   return (
     <article
-      className={`vt-card-lift box-border w-full max-w-full min-w-0 overflow-hidden rounded-2xl border bg-surface p-4 shadow-sm sm:p-6 ${
+      onClick={handleCardClick}
+      className={`vt-card-lift box-border w-full max-w-full min-w-0 cursor-pointer overflow-hidden rounded-2xl border bg-surface p-4 shadow-sm transition-colors hover:border-strong sm:p-6 ${
         isOfficialAnnouncement
           ? "border-accent-primary/40 border-l-4 border-l-accent-primary"
           : "border-default"
@@ -842,7 +882,14 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
         </span>
       </header>
 
-      <h3 className="tracking-tight mt-3 break-words font-sans text-base font-bold leading-snug text-primary sm:mt-4 sm:text-lg">{post.title}</h3>
+      <h3 className="tracking-tight mt-3 break-words font-sans text-base font-bold leading-snug text-primary sm:mt-4 sm:text-lg">
+        <Link
+          href={postHref}
+          className={`block rounded transition-colors hover:text-accent-primary ${focusRing}`}
+        >
+          {post.title}
+        </Link>
+      </h3>
       <p
         id={bodyId}
         className={`mt-2 min-w-0 break-words whitespace-pre-line text-sm leading-relaxed text-secondary ${
@@ -981,9 +1028,27 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`${action} ${open ? "bg-subtle text-primary" : "text-secondary hover:bg-subtle hover:text-primary"}`}>
           <MessageSquare className="h-4 w-4" aria-hidden="true" /> <span className="font-mono tabular-nums">{post.comments.length}</span> {com.commentsLabel}
         </button>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            aria-pressed={bookmarked}
+            aria-label={
+              bookmarked
+                ? isEnglish
+                  ? `Remove bookmark for ${post.title}`
+                  : `Hapus simpanan ${post.title}`
+                : isEnglish
+                  ? `Bookmark ${post.title}`
+                  : `Simpan ${post.title}`
+            }
+            onClick={() => onBookmark?.(post.id)}
+            className={`${action} ${bookmarked ? "bg-accent-subtle text-accent-hover" : "text-secondary hover:bg-subtle hover:text-primary"}`}
+          >
+            <Bookmark className="h-4 w-4" fill={bookmarked ? "currentColor" : "none"} aria-hidden="true" />
+            <span className="hidden sm:inline">{bookmarked ? (isEnglish ? "Saved" : "Disimpan") : (isEnglish ? "Save" : "Simpan")}</span>
+          </button>
           <button type="button" onClick={share} className={`${action} text-secondary hover:bg-subtle hover:text-primary`}>
-            <Share2 className="h-4 w-4" aria-hidden="true" /> <span>{post.specs ? com.shareSpecsBtn : com.shareBtn}</span>
+            <Share2 className="h-4 w-4" aria-hidden="true" /> <span className="hidden md:inline">{post.specs ? com.shareSpecsBtn : com.shareBtn}</span>
           </button>
           <button
             type="button"
@@ -993,8 +1058,15 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
             className={`${action} ${reportOpen ? "bg-rose-50 text-rose-700" : "text-secondary hover:bg-rose-50 hover:text-rose-700"}`}
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{com.reportBtn}</span>
+            <span className="hidden md:inline">{com.reportBtn}</span>
           </button>
+          <Link
+            href={postHref}
+            className={`${action} border border-default bg-canvas text-primary hover:border-accent-primary/45 hover:text-accent-primary`}
+          >
+            <span>{isEnglish ? "Detail" : "Buka"}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </Link>
         </div>
       </div>
 
@@ -1449,10 +1521,30 @@ export default function CommunityHub() {
   profilesRef.current = profiles;
   const userSearchReqIdRef = useRef(0);
   const [lightbox, setLightbox] = useState(null);
+  const [bookmarkedIds, setBookmarkedIds] = useState(() => new Set());
   const requestedProfiles = useRef(new Set());
   const likingIdsRef = useRef(new Set());
   const composerSectionRef = useRef(null);
   const composerTitleInputRef = useRef(null);
+
+  useEffect(() => {
+    const syncBookmarks = () => setBookmarkedIds(loadCommunityBookmarks());
+    syncBookmarks();
+    const handleStorage = (event) => {
+      if (event.key === COMMUNITY_BOOKMARKS_STORAGE_KEY) syncBookmarks();
+    };
+    window.addEventListener(COMMUNITY_BOOKMARKS_UPDATED_EVENT, syncBookmarks);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(COMMUNITY_BOOKMARKS_UPDATED_EVENT, syncBookmarks);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  const handleToggleBookmark = useCallback((postId) => {
+    const res = toggleCommunityBookmark(postId);
+    setBookmarkedIds(new Set(res.all));
+  }, []);
 
   useEffect(() => {
     setVisibleLimit(FEED_PAGE_SIZE);
@@ -1690,7 +1782,7 @@ export default function CommunityHub() {
       setIsLoadingPosts(true);
       const { data, error } = await supabase
         .from("community_posts")
-        .select("id, user_id, title, content, category, tags, is_lfg, lfg_details, media_urls, media_type, likes_count, created_at")
+        .select("id, user_id, title, content, category, tags, is_lfg, lfg_details, media_urls, media_type, hardware_specs, likes_count, created_at")
         .order("created_at", { ascending: false })
         .range(0, dbFetchLimit - 1);
 
@@ -2434,6 +2526,8 @@ export default function CommunityHub() {
                     onTag={searchTag}
                     resolve={resolve}
                     onOpenMedia={handleOpenMedia}
+                    bookmarked={bookmarkedIds.has(p.id)}
+                    onBookmark={handleToggleBookmark}
                   />
                 ))}
                 {visible.length > visibleLimit && (

@@ -711,7 +711,7 @@ export function ProfileAccountHub({
                       <li key={post.id} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
                         <div className="min-w-0 flex-1">
                           <Link
-                            href="/community"
+                            href={`/community/${encodeURIComponent(post.id)}`}
                             className="block truncate text-sm font-semibold text-primary hover:text-accent-cta"
                           >
                             {post.title}
