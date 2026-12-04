@@ -54,7 +54,7 @@
 
 :global(html[data-theme='dark']) .headline,
 :global(html.dark) .headline {
-  color: #f8fafc;
+  color: var(--text-primary);
   text-shadow: 0 2px 14px rgb(0 0 0 / 0.5);
 }
 
@@ -64,7 +64,7 @@
 
 :global(html[data-theme='dark']) .description,
 :global(html.dark) .description {
-  color: #cbd5e1;
+  color: #b8c4d4;
 }
 
 /* Dominant primary CTA in ViciTech Signal Orange (#EA580C -> #C2410C hover) */
@@ -72,7 +72,7 @@
   background: var(--accent-primary);
   color: var(--accent-foreground);
   font-weight: 600;
-  box-shadow: 0 10px 24px -8px rgb(var(--accent-cta-rgb) / 0.5);
+  box-shadow: 0 8px 20px -8px rgb(var(--accent-cta-rgb) / 0.28);
   transition: background-color 180ms var(--ease-snappy), transform 180ms var(--ease-snappy), box-shadow 180ms var(--ease-snappy);
 }
 
@@ -80,7 +80,7 @@
   background: var(--accent-hover);
   color: var(--accent-foreground);
   transform: translateY(-1px);
-  box-shadow: 0 12px 28px -8px rgb(var(--accent-cta-hover-rgb) / 0.6);
+  box-shadow: 0 10px 24px -8px rgb(var(--accent-cta-hover-rgb) / 0.36);
 }
 
 /* Crisp solid editorial secondary CTA */

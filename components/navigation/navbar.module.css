@@ -2,7 +2,7 @@
   position: relative;
   --spotlight-x: 50%;
   --spotlight-y: 50%;
-  --nav-spotlight-surface: rgba(234, 88, 12, 0.12);
+  --nav-spotlight-surface: rgba(234, 88, 12, 0.09);
   --nav-spotlight-surface-mid: rgba(234, 88, 12, 0.04);
   --nav-spotlight-border: rgba(234, 88, 12, 0.62);
   --nav-spotlight-border-mid: rgba(234, 88, 12, 0.16);
@@ -287,7 +287,7 @@
 }
 
 :global(html[data-theme='dark']) .floatingPill {
-  --nav-spotlight-surface: rgba(225, 29, 72, 0.18);
+  --nav-spotlight-surface: rgba(225, 29, 72, 0.14);
   --nav-spotlight-surface-mid: rgba(244, 63, 94, 0.06);
   --nav-spotlight-border: rgba(225, 29, 72, 0.88);
   --nav-spotlight-border-mid: rgba(244, 63, 94, 0.28);

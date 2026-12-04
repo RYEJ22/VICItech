@@ -1,6 +1,6 @@
 .manifestoBand {
-  background-color: #fff7ed;
-  border: 1px solid rgb(234 88 12 / 0.22);
+  background: linear-gradient(180deg, #ffffff 0%, #faf7f2 100%);
+  border: 1px solid var(--border-default);
   color: var(--text-primary);
 }
 
@@ -44,9 +44,9 @@
 }
 
 .stepDeckCard {
-  background-color: #fff7ed;
-  color: #18181b;
-  border: 1px solid rgba(234, 88, 12, 0.24);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
   transition:
     transform var(--vt-motion-hover) var(--vt-motion-ease),
     background-color var(--vt-motion-press) var(--vt-motion-ease),
@@ -55,16 +55,16 @@
 
 .stepDeckCard:hover {
   background-color: #ffffff;
-  border-color: rgba(234, 88, 12, 0.52);
+  border-color: rgba(234, 88, 12, 0.42);
 }
 
 .stepDeckCardActive {
   background-color: #ffffff;
-  color: #18181b;
-  border: 1.5px solid #ea580c;
+  color: var(--text-primary);
+  border: 1.5px solid rgba(234, 88, 12, 0.65);
   box-shadow:
-    0 16px 32px -16px rgba(234, 88, 12, 0.24),
-    0 4px 10px -4px rgba(24, 24, 27, 0.08);
+    0 12px 26px -14px rgba(234, 88, 12, 0.16),
+    0 4px 10px -4px rgba(24, 24, 27, 0.06);
 }
 
 .stepPhaseLabel {
@@ -101,7 +101,7 @@
 }
 
 .watermarkText {
-  color: rgb(234 88 12 / 0.14);
+  color: rgb(234 88 12 / 0.09);
   user-select: none;
   pointer-events: none;
 }
@@ -176,7 +176,7 @@
   background: #09090b;
   border: 2px solid #2a303c;
   box-shadow: 4px 4px 0 #000000;
-  color: #f8fafc;
+  color: var(--text-primary);
 }
 
 :global(html[data-theme='dark']) .workflowBgImage {
@@ -195,13 +195,13 @@
 :global(html[data-theme='dark']) .workflowPreviewCard {
   background-color: #12151c;
   border: 2px solid #2a303c;
-  color: #f8fafc;
+  color: var(--text-primary);
   box-shadow: 4px 4px 0 #000000;
 }
 
 :global(html[data-theme='dark']) .manifestoBand {
-  background-color: #12151c;
-  border: 2px solid #e11d48;
+  background: #12151c;
+  border: 2px solid rgba(225, 29, 72, 0.55);
   box-shadow: 4px 4px 0 #000000;
   color: var(--text-primary);
 }
@@ -214,7 +214,7 @@
 
 :global(html[data-theme='dark']) .stepDeckCard {
   background-color: #12151c;
-  color: #f8fafc;
+  color: var(--text-primary);
   border: 2px solid #2a303c;
   box-shadow: 4px 4px 0 #000000;
 }
@@ -226,9 +226,9 @@
 
 :global(html[data-theme='dark']) .stepDeckCardActive {
   background-color: #181c26;
-  color: #f8fafc;
+  color: var(--text-primary);
   border: 2px solid #e11d48;
-  box-shadow: 4px 4px 0 #e11d48;
+  box-shadow: 4px 4px 0 rgba(225, 29, 72, 0.65);
 }
 
 :global(html[data-theme='dark']) .stepPhaseLabel,
@@ -269,7 +269,7 @@
 }
 
 :global(html[data-theme='dark']) .watermarkText {
-  color: rgb(225 29 72 / 0.16);
+  color: rgb(225 29 72 / 0.11);
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .workflowDeck,
