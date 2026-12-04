@@ -14,12 +14,12 @@ const IoTQCConsumer = dynamic(() => import("./IoTQCConsumer"), {
       aria-label="Memuat engine telemetri IoT QC"
       className="space-y-4 rounded-xl border border-default bg-surface p-6"
     >
-      <div className="h-6 w-48 animate-pulse rounded-md bg-subtle" />
-      <div className="h-11 w-full animate-pulse rounded-xl bg-subtle" />
+      <div className="skeleton-metallic h-6 w-48 rounded-md" />
+      <div className="skeleton-metallic h-11 w-full rounded-xl" />
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="h-24 animate-pulse rounded-xl bg-subtle" />
-        <div className="h-24 animate-pulse rounded-xl bg-subtle" />
-        <div className="h-24 animate-pulse rounded-xl bg-subtle" />
+        <div className="skeleton-metallic h-24 rounded-xl" />
+        <div className="skeleton-metallic h-24 rounded-xl" />
+        <div className="skeleton-metallic h-24 rounded-xl" />
       </div>
     </div>
   ),
@@ -39,11 +39,12 @@ export default function QCPanelDashboard() {
   ];
 
   useEffect(() => {
-    const updateClock = () => setClock(new Date().toLocaleTimeString("id-ID", { hour12: false }));
+    const updateClock = () =>
+      setClock(new Date().toLocaleTimeString(isEnglish ? "en-US" : "id-ID", { hour12: false }));
     updateClock();
     const intervalId = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(intervalId);
-  }, []);
+  }, [isEnglish]);
 
   useEffect(() => {
     const order = new URLSearchParams(window.location.search).get("order");
@@ -76,7 +77,9 @@ export default function QCPanelDashboard() {
         : {
             badgeClass: "vt-badge-sample",
             badgeLabel: qc.waitingBadge,
-            description: qc.desc,
+            description: isEnglish
+              ? "Select an account order, enter a serial/order ID, or toggle Simulated Preview to inspect telemetry."
+              : "Pilih pesanan akun, masukkan nomor seri/pesanan, atau aktifkan Pratinjau Simulasi untuk melihat format telemetri.",
             footerLabel: qc.waitingBadge,
             statusLabel: qc.waitingBadge,
           };
@@ -106,7 +109,7 @@ export default function QCPanelDashboard() {
 
         <span aria-hidden="true" className="vt-pixel-divider mb-6" />
 
-        <section className="mb-6 grid gap-3 sm:grid-cols-3" aria-label="Status ruang kerja">
+        <section className="mb-6 grid gap-3 sm:grid-cols-3" aria-label={isEnglish ? "Workspace status" : "Status ruang kerja"}>
           {localizedStats.map(({ label, value, icon: Icon }) => (
             <SpotlightCard key={label} className="flex items-center justify-between p-5">
               <div>
@@ -122,7 +125,7 @@ export default function QCPanelDashboard() {
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="min-w-0">
-            <section id="qc-panel-tracking" aria-label="Pelacakan pesanan" className="[&_h2]:font-sans">
+            <section id="qc-panel-tracking" aria-label={isEnglish ? "Order tracking" : "Pelacakan pesanan"} className="[&_h2]:font-sans">
               <IoTQCConsumer
                 initialSerial={initialSerial}
                 onTelemetrySourceChange={setTelemetrySource}
