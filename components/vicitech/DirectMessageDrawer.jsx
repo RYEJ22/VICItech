@@ -44,7 +44,9 @@ const MediaLightbox = dynamic(
 const DM_PAGE_SIZE = 25;
 const INBOX_FETCH_LIMIT = 120;
 const DM_COLUMNS = "id, sender_id, receiver_id, content, media_urls, media_type, is_read, created_at";
-const DM_PROFILE_COLUMNS =
+const DM_PROFILE_COLUMNS_VISUAL =
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, visual_customization";
+const DM_PROFILE_COLUMNS_SETTINGS =
   "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, settings";
 const DM_PROFILE_BASE_COLUMNS =
   "id, username, display_name, full_name, avatar_url, bio";
@@ -67,11 +69,18 @@ function seedDmProfileStyle(row) {
 }
 
 async function selectDmProfileSingle(supabase, column, value) {
-  const res = await supabase
+  let res = await supabase
     .from("profiles")
-    .select(DM_PROFILE_COLUMNS)
+    .select(DM_PROFILE_COLUMNS_VISUAL)
     .eq(column, value)
     .maybeSingle();
+  if (res.error && isMissingProfileColumn(res.error)) {
+    res = await supabase
+      .from("profiles")
+      .select(DM_PROFILE_COLUMNS_SETTINGS)
+      .eq(column, value)
+      .maybeSingle();
+  }
   if (res.error && isMissingProfileColumn(res.error)) {
     return supabase
       .from("profiles")
@@ -83,10 +92,16 @@ async function selectDmProfileSingle(supabase, column, value) {
 }
 
 async function selectDmProfilesIn(supabase, ids) {
-  const res = await supabase
+  let res = await supabase
     .from("profiles")
-    .select(DM_PROFILE_COLUMNS)
+    .select(DM_PROFILE_COLUMNS_VISUAL)
     .in("id", ids);
+  if (res.error && isMissingProfileColumn(res.error)) {
+    res = await supabase
+      .from("profiles")
+      .select(DM_PROFILE_COLUMNS_SETTINGS)
+      .in("id", ids);
+  }
   if (res.error && isMissingProfileColumn(res.error)) {
     return supabase
       .from("profiles")
@@ -545,19 +560,12 @@ export default function DirectMessageDrawer({
       setProfiles((current) => {
         const existing = current[targetUserId];
         if (!existing) return current;
-        const existingSettings =
-          existing.settings && typeof existing.settings === "object" && !Array.isArray(existing.settings)
-            ? existing.settings
-            : {};
         return {
           ...current,
           [targetUserId]: {
             ...existing,
             accent_color: event.detail.style.accentColor || existing.accent_color,
-            settings: {
-              ...existingSettings,
-              profileVisualStyle: event.detail.style,
-            },
+            visual_customization: event.detail.style,
           },
         };
       });
@@ -1020,9 +1028,9 @@ export default function DirectMessageDrawer({
             <>
               <header className="flex shrink-0 items-center gap-2.5 border-b border-default bg-surface px-3 py-3 sm:gap-3 sm:px-6 sm:py-3.5">
                 <button type="button" aria-label={isEnglish ? "Back to conversations" : "Kembali ke daftar percakapan"} onClick={() => setSelectedId("")} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-colors hover:bg-subtle hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 md:hidden"><ArrowLeft className="h-5 w-5" /></button>
-                {selectedProfile.username ? (
+                {selectedProfile.username || selectedProfile.id ? (
                   <Link
-                    href={`/profile/${encodeURIComponent(selectedProfile.username)}`}
+                    href={`/profile/${encodeURIComponent(selectedProfile.username || selectedProfile.id)}`}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-colors hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
                   >
                     <ProfileAvatarFrame
@@ -1038,7 +1046,9 @@ export default function DirectMessageDrawer({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-primary hover:text-accent-cta">{displayName(selectedProfile, isEnglish)}</span>
                       <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="truncate font-mono text-xs text-secondary">@{selectedProfile.username}</span>
+                        <span className="truncate font-mono text-xs text-secondary">
+                          @{selectedProfile.username || (isEnglish ? "member" : "anggota")}
+                        </span>
                         <ProfileIdentityBadges
                           visualStyle={selectedProfileVisualStyle}
                           accentColor={selectedProfile.accent_color}

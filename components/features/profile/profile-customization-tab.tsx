@@ -439,13 +439,19 @@ export function ProfileCustomizationTab({
       const baseMsg = isEnglish
         ? 'Profile and visual customization saved.'
         : 'Perubahan profil dan kustomisasi berhasil disimpan.';
+      const migrationNote =
+        styleResult.storageMode === 'local-fallback'
+          ? isEnglish
+            ? ' (Apply the visual_customization SQL migration to sync extended visual trims across devices.)'
+            : ' (Terapkan migrasi SQL visual_customization agar gaya visual lanjutan tampil di semua pengguna.)'
+          : '';
       const quotaNote =
         strippedInlineVideo || styleResult.strippedEphemeralVideo
           ? isEnglish
             ? ' (Large or local-only video kept its static thumbnail fallback.)'
             : ' (Video lokal/besar disimpan dengan bingkai thumbnail statis.)'
           : '';
-      onSaved(result.profile, `${baseMsg}${quotaNote}`);
+      onSaved(result.profile, `${baseMsg}${migrationNote}${quotaNote}`);
     } finally {
       setIsSaving(false);
     }

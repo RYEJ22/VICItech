@@ -16,8 +16,15 @@ export interface Database {
           display_name: string;
           full_name: string | null;
           avatar_url: string | null;
+          banner_url?: string | null;
           bio: string | null;
+          status_text?: string | null;
+          accent_color?: string;
+          featured_rig?: string | null;
           role: 'user' | 'admin' | string;
+          settings?: Json;
+          visual_customization?: Json;
+          created_at?: string;
           updated_at: string;
         };
         Insert: {
@@ -26,8 +33,15 @@ export interface Database {
           display_name?: string;
           full_name?: string | null;
           avatar_url?: string | null;
+          banner_url?: string | null;
           bio?: string | null;
+          status_text?: string | null;
+          accent_color?: string;
+          featured_rig?: string | null;
           role?: 'user' | 'admin' | string;
+          settings?: Json;
+          visual_customization?: Json;
+          created_at?: string;
           updated_at?: string;
         };
         Update: {
@@ -36,8 +50,15 @@ export interface Database {
           display_name?: string;
           full_name?: string | null;
           avatar_url?: string | null;
+          banner_url?: string | null;
           bio?: string | null;
+          status_text?: string | null;
+          accent_color?: string;
+          featured_rig?: string | null;
           role?: 'user' | 'admin' | string;
+          settings?: Json;
+          visual_customization?: Json;
+          created_at?: string;
           updated_at?: string;
         };
         Relationships: [];

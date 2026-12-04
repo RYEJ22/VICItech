@@ -29,10 +29,15 @@ import type {
 const EXTENDED_PROFILE_COLUMNS =
   'id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, featured_rig, role, created_at, updated_at';
 
+const EXTENDED_PROFILE_COLUMNS_WITH_VISUAL = `${EXTENDED_PROFILE_COLUMNS}, visual_customization`;
+
 const EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS = `${EXTENDED_PROFILE_COLUMNS}, settings`;
 
 const BASE_PROFILE_COLUMNS =
   'id, username, display_name, full_name, avatar_url, bio, role, updated_at';
+
+const PROFILE_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isMissingColumnError(error: { readonly code?: string; readonly message?: string } | null): boolean {
   if (!error) return false;
@@ -83,9 +88,19 @@ export async function fetchOwnProfile(
     const supabase = getSupabaseBrowserClient();
     let { data, error } = await supabase
       .from('profiles')
-      .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
+      .select(EXTENDED_PROFILE_COLUMNS_WITH_VISUAL)
       .eq('id', authUser.id)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const settingsRes = await supabase
+        .from('profiles')
+        .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
+        .eq('id', authUser.id)
+        .maybeSingle();
+      data = settingsRes.data as typeof data;
+      error = settingsRes.error;
+    }
 
     if (error && isMissingColumnError(error)) {
       const extendedRes = await supabase
@@ -188,14 +203,15 @@ export async function fetchOwnProfile(
 }
 
 export async function fetchPublicProfileByUsername(
-  username: string,
+  usernameOrId: string,
 ): Promise<{
   readonly profile: UnifiedProfile | null;
   readonly visualStyle: ProfileVisualCustomization;
   readonly error: string | null;
 }> {
-  const cleaned = username.trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,20}$/.test(cleaned)) {
+  const cleaned = usernameOrId.trim().toLowerCase();
+  const isUuidLookup = PROFILE_UUID_RE.test(cleaned);
+  if (!isUuidLookup && !/^[a-z0-9_]{3,20}$/.test(cleaned)) {
     return { profile: null, visualStyle: DEFAULT_PROFILE_VISUAL_STYLE, error: null };
   }
 
@@ -207,19 +223,31 @@ export async function fetchPublicProfileByUsername(
     };
   }
 
+  const filterColumn = isUuidLookup ? 'id' : 'username';
+
   try {
     const supabase = getSupabaseBrowserClient();
     let { data, error } = await supabase
       .from('profiles')
-      .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
-      .eq('username', cleaned)
+      .select(EXTENDED_PROFILE_COLUMNS_WITH_VISUAL)
+      .eq(filterColumn, cleaned)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const settingsRes = await supabase
+        .from('profiles')
+        .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
+        .eq(filterColumn, cleaned)
+        .maybeSingle();
+      data = settingsRes.data as typeof data;
+      error = settingsRes.error;
+    }
 
     if (error && isMissingColumnError(error)) {
       const extendedRes = await supabase
         .from('profiles')
         .select(EXTENDED_PROFILE_COLUMNS)
-        .eq('username', cleaned)
+        .eq(filterColumn, cleaned)
         .maybeSingle();
       data = extendedRes.data as typeof data;
       error = extendedRes.error;
@@ -229,7 +257,7 @@ export async function fetchPublicProfileByUsername(
       const legacyRes = await supabase
         .from('profiles')
         .select(BASE_PROFILE_COLUMNS)
-        .eq('username', cleaned)
+        .eq(filterColumn, cleaned)
         .maybeSingle();
 
       if (legacyRes.error) {

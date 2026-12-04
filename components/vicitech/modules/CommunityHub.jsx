@@ -242,7 +242,9 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const usernameHref = (username) =>
   typeof username === "string" && USERNAME_RE.test(username.toLowerCase()) ? `/profile/${encodeURIComponent(username.toLowerCase())}` : "";
 
-const COMMUNITY_PROFILE_COLUMNS =
+const COMMUNITY_PROFILE_COLUMNS_VISUAL =
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, role, visual_customization";
+const COMMUNITY_PROFILE_COLUMNS_SETTINGS =
   "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, role, settings";
 const COMMUNITY_PROFILE_BASE_COLUMNS =
   "id, username, display_name, full_name, avatar_url, role";
@@ -291,6 +293,7 @@ function resolveAuthor(key, { currentUser, profiles }) {
     ? resolveProfileVisualStyleFromRow(profile, { allowLocalFallback: isSelf, userId })
     : DEFAULT_PROFILE_VISUAL_STYLE;
   const accentColor = profile?.accent_color || visualStyle.accentColor || null;
+  const profileHref = usernameHref(username) || (isUuid(userId) ? `/profile/${encodeURIComponent(userId)}` : "");
 
   return {
     userId: userId || "",
@@ -299,7 +302,7 @@ function resolveAuthor(key, { currentUser, profiles }) {
     avatarUrl,
     accentColor,
     visualStyle,
-    href: usernameHref(username),
+    href: profileHref,
     isSelf,
   };
 }
@@ -1203,7 +1206,7 @@ function normalizeProfileMember(row, currentUserId = "") {
     visualStyle,
     bio: typeof row?.bio === "string" ? row.bio.trim() : "",
     statusText: typeof row?.status_text === "string" ? row.status_text.trim() : "",
-    href: usernameHref(rawUsername),
+    href: usernameHref(rawUsername) || (isUuid(row?.id) ? `/profile/${encodeURIComponent(row.id)}` : ""),
     messageHref: buildMemberMessageHref({ id: row?.id, username: rawUsername }),
     isSelf,
   };
@@ -1537,7 +1540,12 @@ export default function CommunityHub() {
           return req;
         };
 
-        let { data, error } = await buildSearchQuery(COMMUNITY_PROFILE_COLUMNS);
+        let { data, error } = await buildSearchQuery(COMMUNITY_PROFILE_COLUMNS_VISUAL);
+        if (error && isMissingProfileColumn(error)) {
+          const settingsRes = await buildSearchQuery(COMMUNITY_PROFILE_COLUMNS_SETTINGS);
+          data = settingsRes.data;
+          error = settingsRes.error;
+        }
         if (error && isMissingProfileColumn(error)) {
           const fallbackRes = await buildSearchQuery(COMMUNITY_PROFILE_BASE_COLUMNS);
           data = fallbackRes.data;
@@ -1593,8 +1601,16 @@ export default function CommunityHub() {
     ids.forEach((id) => requestedProfiles.current.add(id));
     let { data, error } = await supabase
       .from("profiles")
-      .select(COMMUNITY_PROFILE_COLUMNS)
+      .select(COMMUNITY_PROFILE_COLUMNS_VISUAL)
       .in("id", ids);
+    if (error && isMissingProfileColumn(error)) {
+      const settingsRes = await supabase
+        .from("profiles")
+        .select(COMMUNITY_PROFILE_COLUMNS_SETTINGS)
+        .in("id", ids);
+      data = settingsRes.data;
+      error = settingsRes.error;
+    }
     if (error && isMissingProfileColumn(error)) {
       const fallbackRes = await supabase
         .from("profiles")
@@ -1620,19 +1636,12 @@ export default function CommunityHub() {
       setProfiles((current) => {
         const existing = current[targetUserId];
         if (!existing) return current;
-        const existingSettings =
-          existing.settings && typeof existing.settings === "object" && !Array.isArray(existing.settings)
-            ? existing.settings
-            : {};
         return {
           ...current,
           [targetUserId]: {
             ...existing,
             accent_color: event.detail.style.accentColor || existing.accent_color,
-            settings: {
-              ...existingSettings,
-              profileVisualStyle: event.detail.style,
-            },
+            visual_customization: event.detail.style,
           },
         };
       });

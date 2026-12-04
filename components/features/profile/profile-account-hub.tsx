@@ -247,7 +247,8 @@ export function ProfileAccountHub({
       Boolean(loadedProfileIdRef.current) &&
       (mode === 'self'
         ? loadedProfileIdRef.current === currentAuthUser?.id
-        : loadedProfileUsernameRef.current === normalizedTargetUsername);
+        : loadedProfileUsernameRef.current === normalizedTargetUsername ||
+          loadedProfileIdRef.current?.toLowerCase() === normalizedTargetUsername);
 
     if (!options?.silent && !isSameLoadedUser) {
       setStatus('loading');

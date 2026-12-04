@@ -19,6 +19,8 @@ const STYLE_CACHE_TTL_MS = 30_000;
 const MAX_PERSISTED_DATA_IMAGE_LENGTH = 260_000;
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
+export type ProfileVisualStorageMode = 'visual_customization' | 'settings' | 'local-fallback';
+
 interface CachedStyleEntry {
   readonly style: ProfileVisualCustomization | null;
   readonly fetchedAt: number;
@@ -33,7 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isMissingColumnError(
+export function isMissingProfileColumnError(
   error: { readonly code?: string; readonly message?: string } | null | undefined,
 ): boolean {
   if (!error) return false;
@@ -67,6 +69,15 @@ function hasStoredLocalVisualStyle(userId: string): boolean {
   }
 }
 
+export function extractVisualStyleFromColumn(
+  visualCustomization: unknown,
+): ProfileVisualCustomization | null {
+  if (!isRecord(visualCustomization) || Object.keys(visualCustomization).length === 0) {
+    return null;
+  }
+  return normalizeProfileVisualStyle(visualCustomization);
+}
+
 export function extractVisualStyleFromSettings(
   settings: unknown,
 ): ProfileVisualCustomization | null {
@@ -78,7 +89,7 @@ export function extractVisualStyleFromSettings(
 
 /**
  * Builds a clean default visual customization from persisted `profiles` columns
- * (`banner_url`, `accent_color`) when `settings.profileVisualStyle` has not been saved yet.
+ * (`banner_url`, `accent_color`) when neither `visual_customization` nor legacy settings exist yet.
  */
 export function buildFallbackVisualStyleFromProfileRow(
   row: unknown,
@@ -118,8 +129,11 @@ export function buildFallbackVisualStyleFromProfileRow(
 }
 
 /**
- * Resolves the target profile's visual style from a Supabase `profiles` row.
- * Never reads browser `localStorage` unless `allowLocalFallback` is explicitly enabled for the owner.
+ * Resolves the target profile's visual style from a Supabase `profiles` row:
+ * 1) Dedicated `profiles.visual_customization` JSONB column (preferred)
+ * 2) Legacy `profiles.settings.profileVisualStyle` fallback (before SQL migration is applied)
+ * 3) Owner-only browser `localStorage` fallback (ONLY when `allowLocalFallback` is true)
+ * 4) Clean defaults derived from `banner_url` and `accent_color`
  */
 export function resolveProfileVisualStyleFromRow(
   row: unknown,
@@ -129,12 +143,16 @@ export function resolveProfileVisualStyleFromRow(
   },
 ): ProfileVisualCustomization {
   const rowRec = isRecord(row) ? row : {};
-  const fromSettings = extractVisualStyleFromSettings(rowRec.settings);
+  const fromDedicatedColumn = extractVisualStyleFromColumn(rowRec.visual_customization);
+  const fromLegacySettings = fromDedicatedColumn
+    ? null
+    : extractVisualStyleFromSettings(rowRec.settings);
+  const persisted = fromDedicatedColumn ?? fromLegacySettings;
   const rowAccent = readCleanHex(rowRec.accent_color ?? rowRec.accentColor);
   const rowBanner = readCleanBanner(rowRec.banner_url ?? rowRec.bannerUrl);
 
-  if (fromSettings) {
-    let resolved = fromSettings;
+  if (persisted) {
+    let resolved = persisted;
     if (!resolved.accentColor && rowAccent) {
       resolved = { ...resolved, accentColor: rowAccent };
     }
@@ -176,7 +194,7 @@ export function resolveProfileVisualStyleFromRow(
 
 /**
  * Strips ephemeral browser `blob:` URLs and oversized inline data payloads before saving
- * into `profiles.settings` JSONB so other users never receive unplayable URLs.
+ * into Supabase JSONB so other users never receive unplayable URLs.
  */
 export function sanitizeVisualStyleForDatabase(
   style: ProfileVisualCustomization,
@@ -281,6 +299,15 @@ export function clearProfileVisualStyleCache(userId?: string): void {
   inFlightRequests.clear();
 }
 
+function broadcastVisualStyleUpdated(userId: string, style: ProfileVisualCustomization): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent(PROFILE_STYLE_UPDATED_EVENT, {
+      detail: { userId, style },
+    }),
+  );
+}
+
 // ── Supabase Read & Write ──
 
 export function fetchProfileVisualStyle(
@@ -323,49 +350,57 @@ export function fetchProfileVisualStyle(
   const request = (async (): Promise<ProfileVisualCustomization | null> => {
     try {
       const supabase = getSupabaseBrowserClient();
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('profiles')
-        .select('id, banner_url, accent_color, settings')
+        .select('id, banner_url, accent_color, visual_customization')
         .eq('id', cleanUserId)
         .maybeSingle();
 
-      if (!error) {
-        if (!data) {
-          resolvedStyleCache.set(cleanUserId, { style: null, fetchedAt: Date.now() });
-          return null;
-        }
-        const fromSettings = extractVisualStyleFromSettings(data.settings);
-        const resolved = fromSettings
-          ? resolveProfileVisualStyleFromRow(data)
-          : buildFallbackVisualStyleFromProfileRow(data);
-        const hasPersistedCustomization = Boolean(
-          fromSettings ||
-            (typeof data.banner_url === 'string' && data.banner_url.trim()) ||
-            readCleanHex(data.accent_color),
-        );
-        resolvedStyleCache.set(cleanUserId, {
-          style: hasPersistedCustomization ? resolved : null,
-          fetchedAt: Date.now(),
-        });
-        return hasPersistedCustomization ? resolved : null;
+      if (error && isMissingProfileColumnError(error)) {
+        const legacySettingsRes = await supabase
+          .from('profiles')
+          .select('id, banner_url, accent_color, settings')
+          .eq('id', cleanUserId)
+          .maybeSingle();
+        data = legacySettingsRes.data as typeof data;
+        error = legacySettingsRes.error;
       }
 
-      if (isMissingColumnError(error)) {
-        const legacyRes = await supabase
+      if (error && isMissingProfileColumnError(error)) {
+        const minimalRes = await supabase
           .from('profiles')
           .select('id, banner_url, accent_color')
           .eq('id', cleanUserId)
           .maybeSingle();
-        if (!legacyRes.error && legacyRes.data) {
-          const fallbackStyle = buildFallbackVisualStyleFromProfileRow(legacyRes.data);
-          resolvedStyleCache.set(cleanUserId, { style: fallbackStyle, fetchedAt: Date.now() });
-          return fallbackStyle;
-        }
+        data = minimalRes.data as typeof data;
+        error = minimalRes.error;
+      }
+
+      if (error) {
+        console.error('[ViciTech] Profile visual style query failed:', error);
         return null;
       }
 
-      console.error('[ViciTech] Profile visual style query failed:', error);
-      return null;
+      if (!data) {
+        resolvedStyleCache.set(cleanUserId, { style: null, fetchedAt: Date.now() });
+        return null;
+      }
+
+      const rowRec = isRecord(data) ? data : {};
+      const hasJsonStyle = Boolean(
+        extractVisualStyleFromColumn(rowRec.visual_customization) ||
+          extractVisualStyleFromSettings(rowRec.settings),
+      );
+      const hasPersistedCustomization = Boolean(
+        hasJsonStyle || readCleanBanner(rowRec.banner_url) || readCleanHex(rowRec.accent_color),
+      );
+      const resolved = resolveProfileVisualStyleFromRow(rowRec, { allowLocalFallback: false });
+
+      resolvedStyleCache.set(cleanUserId, {
+        style: hasPersistedCustomization ? resolved : null,
+        fetchedAt: Date.now(),
+      });
+      return hasPersistedCustomization ? resolved : null;
     } catch (error: unknown) {
       console.error('[ViciTech] Profile visual style fetch threw:', error);
       return null;
@@ -391,6 +426,7 @@ export async function saveProfileVisualStyleToProfile(
   | {
       readonly ok: true;
       readonly style: ProfileVisualCustomization;
+      readonly storageMode: ProfileVisualStorageMode;
       readonly strippedEphemeralVideo: boolean;
     }
   | { readonly ok: false; readonly error: string }
@@ -404,14 +440,63 @@ export async function saveProfileVisualStyleToProfile(
   }
 
   const { sanitized, strippedEphemeralVideo } = sanitizeVisualStyleForDatabase(style);
+  const nowIso = new Date().toISOString();
 
   try {
     const supabase = getSupabaseBrowserClient();
+
+    // 1. Primary path: dedicated public `profiles.visual_customization` column
+    const primaryUpdate = await supabase
+      .from('profiles')
+      .update({
+        visual_customization: sanitized,
+        updated_at: nowIso,
+      })
+      .eq('id', cleanUserId)
+      .select('id')
+      .maybeSingle();
+
+    if (!primaryUpdate.error) {
+      if (!primaryUpdate.data) {
+        return {
+          ok: false,
+          error: 'Gagal menyimpan kustomisasi profil: izin pembaruan akun tidak terpenuhi.',
+        };
+      }
+      seedProfileVisualStyleCache(cleanUserId, sanitized);
+      broadcastVisualStyleUpdated(cleanUserId, sanitized);
+      return {
+        ok: true,
+        style: sanitized,
+        storageMode: 'visual_customization',
+        strippedEphemeralVideo,
+      };
+    }
+
+    if (!isMissingProfileColumnError(primaryUpdate.error)) {
+      return {
+        ok: false,
+        error: `Gagal menyimpan kustomisasi profil: ${primaryUpdate.error.message}`,
+      };
+    }
+
+    // 2. Pre-migration fallback: preserve inside `profiles.settings.profileVisualStyle`
     const { data: profile, error: readError } = await supabase
       .from('profiles')
       .select('settings')
       .eq('id', cleanUserId)
       .maybeSingle();
+
+    if (readError && isMissingProfileColumnError(readError)) {
+      seedProfileVisualStyleCache(cleanUserId, sanitized);
+      broadcastVisualStyleUpdated(cleanUserId, sanitized);
+      return {
+        ok: true,
+        style: sanitized,
+        storageMode: 'local-fallback',
+        strippedEphemeralVideo,
+      };
+    }
 
     if (readError) {
       return { ok: false, error: `Gagal membaca pengaturan profil: ${readError.message}` };
@@ -421,18 +506,32 @@ export async function saveProfileVisualStyleToProfile(
     }
 
     const existingSettings = isRecord(profile.settings) ? profile.settings : {};
-    const { data: updatedRow, error: updateError } = await supabase
+    const { data: updatedRow, error: settingsUpdateError } = await supabase
       .from('profiles')
       .update({
         settings: { ...existingSettings, [PROFILE_VISUAL_STYLE_KEY]: sanitized },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq('id', cleanUserId)
       .select('id')
       .maybeSingle();
 
-    if (updateError) {
-      return { ok: false, error: `Gagal menyimpan kustomisasi profil: ${updateError.message}` };
+    if (settingsUpdateError && isMissingProfileColumnError(settingsUpdateError)) {
+      seedProfileVisualStyleCache(cleanUserId, sanitized);
+      broadcastVisualStyleUpdated(cleanUserId, sanitized);
+      return {
+        ok: true,
+        style: sanitized,
+        storageMode: 'local-fallback',
+        strippedEphemeralVideo,
+      };
+    }
+
+    if (settingsUpdateError) {
+      return {
+        ok: false,
+        error: `Gagal menyimpan kustomisasi profil: ${settingsUpdateError.message}`,
+      };
     }
     if (!updatedRow) {
       return {
@@ -442,15 +541,13 @@ export async function saveProfileVisualStyleToProfile(
     }
 
     seedProfileVisualStyleCache(cleanUserId, sanitized);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent(PROFILE_STYLE_UPDATED_EVENT, {
-          detail: { userId: cleanUserId, style: sanitized },
-        }),
-      );
-    }
-
-    return { ok: true, style: sanitized, strippedEphemeralVideo };
+    broadcastVisualStyleUpdated(cleanUserId, sanitized);
+    return {
+      ok: true,
+      style: sanitized,
+      storageMode: 'settings',
+      strippedEphemeralVideo,
+    };
   } catch (error: unknown) {
     return {
       ok: false,

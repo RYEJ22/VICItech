@@ -2,10 +2,14 @@ import { ProfileAccountHub } from "@/components/features/profile/profile-account
 
 export const dynamic = "force-dynamic";
 
+const PROFILE_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function generateMetadata({ params }) {
   const resolvedParams = await Promise.resolve(params);
   const username = typeof resolvedParams?.username === "string" ? resolvedParams.username.trim() : "";
-  const handle = username ? `@${username}` : "Anggota ViciTech";
+  const isUuid = PROFILE_UUID_RE.test(username);
+  const handle = username && !isUuid ? `@${username}` : "Anggota ViciTech";
   const description = `Profil publik ${handle}: showcase rakitan PC, postingan komunitas, dan perangkat utama di ViciTech.`;
   const canonicalPath = username ? `/profile/${encodeURIComponent(username)}` : "/profile";
 
