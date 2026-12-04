@@ -15,6 +15,7 @@ import {
   HardDrive,
   LoaderCircle,
   Radio,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sliders,
@@ -538,9 +539,9 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
             <div role="status" aria-label={isEnglish ? "Loading orders" : "Memuat daftar pesanan"} className="mt-3 grid gap-2 sm:grid-cols-2">
               {[0, 1].map((idx) => (
                 <div key={idx} className="space-y-2 rounded-lg border border-default bg-canvas p-3">
-                  <div className="h-3 w-28 animate-pulse rounded bg-subtle" />
-                  <div className="h-4 w-44 animate-pulse rounded bg-subtle" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-subtle" />
+                  <div className="skeleton-metallic h-3 w-28" />
+                  <div className="skeleton-metallic h-4 w-44 max-w-full" />
+                  <div className="skeleton-metallic h-3 w-20" />
                 </div>
               ))}
             </div>
@@ -553,7 +554,7 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                   <button
                     type="button"
                     onClick={() => lookup(order.order_number || order.serial_number)}
-                    className="min-h-11 w-full rounded-lg border border-default bg-canvas p-3 text-left transition-colors hover:border-accent-primary/50 hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                    className="vt-motion-press min-h-11 w-full rounded-lg border border-default bg-canvas p-3 text-left transition-colors hover:border-accent-primary/50 hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
                   >
                     <span className="block font-mono text-xs font-semibold text-status-live">
                       {order.order_number || (isEnglish ? "Pending Order ID" : "Menunggu ID Pesanan")}
@@ -627,20 +628,60 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
 
       {status === "loading" && (
         <div role="status" aria-label={isEnglish ? "Loading IoT QC tracking status" : "Memuat status pelacakan IoT QC"} className="mt-5 space-y-4">
-          <div className="h-40 animate-pulse rounded-2xl border border-default bg-surface p-6" />
+          <div className="space-y-3 rounded-xl border border-default bg-surface p-5 shadow-sm">
+            <div className="skeleton-metallic h-4 w-36" />
+            <div className="skeleton-metallic h-7 w-72 max-w-full" />
+            <div className="skeleton-metallic h-3.5 w-48" />
+            <div className="skeleton-metallic h-3 w-full rounded-full" />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {[0, 1, 2, 3, 4].map((idx) => (
-              <div key={idx} className="h-28 animate-pulse rounded-xl border border-default bg-surface" />
+              <div key={idx} className="skeleton-metallic h-28 rounded-xl border border-default" />
             ))}
           </div>
         </div>
       )}
       {status === "notfound" && (
-        <p role="status" className="mt-5 rounded-xl border border-default bg-surface p-5 text-sm text-primary">
-          {isEnglish
-            ? "No order record or IoT QC report was found for that serial/order number."
-            : "Tidak ditemukan catatan pesanan atau laporan IoT QC untuk nomor tersebut."}
-        </p>
+        <section
+          role="status"
+          className="mt-5 rounded-xl border border-default bg-surface p-6 text-center shadow-card sm:p-8"
+        >
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-default bg-canvas text-accent-cta">
+            <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <h2 className="mt-3 font-sans text-lg font-bold text-primary">
+            {isEnglish ? "No QC record found" : "Catatan IoT QC tidak ditemukan"}
+          </h2>
+          <p className="mx-auto mt-1.5 max-w-[54ch] text-sm text-secondary">
+            {isEnglish
+              ? `No order or IoT QC report matched "${query}". Check the code or preview our simulated Bench QC walkthrough.`
+              : `Tidak ada pesanan atau laporan IoT QC untuk “${query}”. Periksa kembali nomor seri atau pratinjau alur Demo QC.`}
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setRecord(null);
+                setTelemetry(null);
+                setError("");
+                setStatus("idle");
+              }}
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-canvas px-4 py-2 text-xs font-semibold text-primary hover:bg-subtle sm:text-sm"
+            >
+              <RotateCcw className="h-4 w-4 text-accent-cta" aria-hidden="true" />
+              <span>{isEnglish ? "Reset Search" : "Reset Pencarian"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePreviewDemoFlow}
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>{isEnglish ? "Preview Demo QC" : "Pratinjau Demo QC"}</span>
+            </button>
+          </div>
+        </section>
       )}
 
       {status === "ready" && record && typeof record === "object" && (

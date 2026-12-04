@@ -7,6 +7,8 @@ import { sanitizeSingleLineText } from '@/lib/validation/sanitize-text';
 
 export const COMMUNITY_THREAD_SIGNALS_STORAGE_KEY = 'vici_community_thread_signals_v1';
 export const COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT = 'vicitech:community-thread-signals-updated';
+export const COMMUNITY_POST_REACTIONS_STORAGE_KEY = 'vici_community_post_reactions_v1';
+export const COMMUNITY_POST_REACTIONS_UPDATED_EVENT = 'vicitech:community-post-reactions-updated';
 export const COMMUNITY_SAMPLE_REPLIES_STORAGE_KEY = 'vici_community_sample_replies_v1';
 export const REPLY_MARKER_RE = /^\[\[REPLY:([^|\]]+)\|([^\]]+)\]\]\s*/;
 
@@ -41,6 +43,46 @@ export interface CommunityBuildComparisonResult {
   readonly platformSummaryId: string;
   readonly platformSummaryEn: string;
 }
+
+export type CommunityPostReactionId = 'clean_rig' | 'helpful' | 'value_pick';
+
+export interface CommunityPostReactionMeta {
+  readonly id: CommunityPostReactionId;
+  readonly idLabel: string;
+  readonly enLabel: string;
+}
+
+export interface CommunityPostReactionState {
+  readonly counts: Readonly<Record<CommunityPostReactionId, number>>;
+  readonly viewerReactions: readonly CommunityPostReactionId[];
+}
+
+export interface CommunitySpotlightRig {
+  readonly postId: string;
+  readonly by: string;
+  readonly title: string;
+  readonly specSummary: string;
+  readonly cost: number | null;
+  readonly likes: number;
+}
+
+export interface CommunitySpotlightHelper {
+  readonly authorKey: string;
+  readonly solvedCount: number;
+  readonly replyCount: number;
+  readonly likesTotal: number;
+}
+
+export interface CommunitySpotlightSummary {
+  readonly featuredRig: CommunitySpotlightRig | null;
+  readonly topHelper: CommunitySpotlightHelper | null;
+}
+
+export const COMMUNITY_POST_REACTIONS: readonly CommunityPostReactionMeta[] = [
+  { id: 'clean_rig', idLabel: 'Rapi Banget', enLabel: 'Clean Rig' },
+  { id: 'helpful', idLabel: 'Membantu', enLabel: 'Helpful' },
+  { id: 'value_pick', idLabel: 'Worth It', enLabel: 'Value Pick' },
+];
 
 // ── Seeded Default Signals ──
 
@@ -387,3 +429,231 @@ export function comparePostSpecsWithPreset(
     platformSummaryEn,
   };
 }
+
+// ── Contextual Post Reactions ──
+
+const DEFAULT_SAMPLE_POST_REACTIONS: Readonly<Record<string, CommunityPostReactionState>> = {
+  p3: {
+    counts: { clean_rig: 6, helpful: 2, value_pick: 4 },
+    viewerReactions: [],
+  },
+  p4: {
+    counts: { clean_rig: 1, helpful: 5, value_pick: 3 },
+    viewerReactions: [],
+  },
+  p9: {
+    counts: { clean_rig: 0, helpful: 4, value_pick: 1 },
+    viewerReactions: [],
+  },
+};
+
+export const EMPTY_POST_REACTIONS: CommunityPostReactionState = {
+  counts: { clean_rig: 0, helpful: 0, value_pick: 0 },
+  viewerReactions: [],
+};
+
+const VALID_REACTION_IDS = new Set<CommunityPostReactionId>(['clean_rig', 'helpful', 'value_pick']);
+
+function normalizeReactionState(raw: unknown): CommunityPostReactionState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return EMPTY_POST_REACTIONS;
+  const rec = raw as Record<string, unknown>;
+  const rawCounts =
+    rec.counts && typeof rec.counts === 'object' && !Array.isArray(rec.counts)
+      ? (rec.counts as Record<string, unknown>)
+      : {};
+  const counts: Record<CommunityPostReactionId, number> = {
+    clean_rig: Math.max(0, Math.round(Number(rawCounts.clean_rig) || 0)),
+    helpful: Math.max(0, Math.round(Number(rawCounts.helpful) || 0)),
+    value_pick: Math.max(0, Math.round(Number(rawCounts.value_pick) || 0)),
+  };
+  const viewerReactions = Array.isArray(rec.viewerReactions)
+    ? [
+        ...new Set(
+          rec.viewerReactions.filter(
+            (id): id is CommunityPostReactionId =>
+              typeof id === 'string' && VALID_REACTION_IDS.has(id as CommunityPostReactionId),
+          ),
+        ),
+      ]
+    : [];
+  return { counts, viewerReactions };
+}
+
+export function loadAllPostReactions(): Record<string, CommunityPostReactionState> {
+  const merged: Record<string, CommunityPostReactionState> = {
+    ...DEFAULT_SAMPLE_POST_REACTIONS,
+  };
+  if (typeof window === 'undefined') return merged;
+  try {
+    const raw = window.localStorage.getItem(COMMUNITY_POST_REACTIONS_STORAGE_KEY);
+    if (!raw) return merged;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return merged;
+    for (const [postId, entry] of Object.entries(parsed)) {
+      const cleanId = postId.trim();
+      if (!cleanId) continue;
+      merged[cleanId] = normalizeReactionState(entry);
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+  return merged;
+}
+
+export function getPostReactions(postId: string): CommunityPostReactionState {
+  const cleanId = postId.trim();
+  if (!cleanId) return EMPTY_POST_REACTIONS;
+  return loadAllPostReactions()[cleanId] ?? EMPTY_POST_REACTIONS;
+}
+
+export function togglePostReaction(
+  postId: string,
+  reactionId: CommunityPostReactionId,
+): CommunityPostReactionState {
+  const cleanId = postId.trim();
+  if (!cleanId || !VALID_REACTION_IDS.has(reactionId)) return EMPTY_POST_REACTIONS;
+
+  const all = loadAllPostReactions();
+  const current = all[cleanId] ?? EMPTY_POST_REACTIONS;
+  const isActive = current.viewerReactions.includes(reactionId);
+  const nextCount = Math.max(0, (current.counts[reactionId] ?? 0) + (isActive ? -1 : 1));
+
+  const nextState: CommunityPostReactionState = {
+    counts: {
+      ...current.counts,
+      [reactionId]: nextCount,
+    },
+    viewerReactions: isActive
+      ? current.viewerReactions.filter((id) => id !== reactionId)
+      : [...current.viewerReactions, reactionId],
+  };
+
+  all[cleanId] = nextState;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(COMMUNITY_POST_REACTIONS_STORAGE_KEY, JSON.stringify(all));
+      window.dispatchEvent(
+        new CustomEvent(COMMUNITY_POST_REACTIONS_UPDATED_EVENT, {
+          detail: { postId: cleanId, state: nextState },
+        }),
+      );
+    } catch {
+      // Ignore storage quota restrictions cleanly
+    }
+  }
+  return nextState;
+}
+
+// ── Organic Community Spotlight Helper ──
+
+interface SpotlightInputPost {
+  readonly id: string;
+  readonly by: string;
+  readonly title: string;
+  readonly cat: string;
+  readonly specs?: readonly (readonly [string, string])[] | undefined;
+  readonly cost?: number | null | undefined;
+  readonly likes: number;
+  readonly comments?: readonly { readonly id: string; readonly by: string }[] | undefined;
+}
+
+export function computeCommunitySpotlight(
+  posts: readonly SpotlightInputPost[],
+  threadSignalsMap: Readonly<Record<string, CommunityThreadPostSignals>> = {},
+): CommunitySpotlightSummary {
+  if (!Array.isArray(posts) || posts.length === 0) {
+    return { featuredRig: null, topHelper: null };
+  }
+
+  let bestRigPost: SpotlightInputPost | null = null;
+  let bestRigScore = -1;
+
+  const helperScores = new Map<
+    string,
+    { solvedCount: number; replyCount: number; likesTotal: number; score: number }
+  >();
+
+  const bumpHelper = (
+    key: string,
+    delta: { solved?: number; replies?: number; likes?: number; points: number },
+  ) => {
+    const cleanKey = key.trim();
+    if (!cleanKey || cleanKey === 'you') return;
+    const current = helperScores.get(cleanKey) ?? {
+      solvedCount: 0,
+      replyCount: 0,
+      likesTotal: 0,
+      score: 0,
+    };
+    current.solvedCount += delta.solved ?? 0;
+    current.replyCount += delta.replies ?? 0;
+    current.likesTotal += delta.likes ?? 0;
+    current.score += delta.points;
+    helperScores.set(cleanKey, current);
+  };
+
+  for (const post of posts) {
+    const comments = Array.isArray(post.comments) ? post.comments : [];
+    const postLikes = Math.max(0, Number(post.likes) || 0);
+    const hasSpecs = Array.isArray(post.specs) && post.specs.length > 0;
+
+    if (hasSpecs) {
+      const rigScore = postLikes + comments.length * 2 + (post.cat === 'hardware' ? 4 : 0);
+      if (rigScore > bestRigScore) {
+        bestRigScore = rigScore;
+        bestRigPost = post;
+      }
+    }
+
+    bumpHelper(post.by, { likes: postLikes, points: postLikes > 0 ? Math.min(8, postLikes) : 1 });
+
+    const helpfulId = threadSignalsMap[post.id]?.helpfulAnswerId ?? null;
+    for (const comment of comments) {
+      const isSolved = Boolean(helpfulId && comment.id === helpfulId);
+      const isQaBonus = post.cat === 'qa' ? 2 : 1;
+      bumpHelper(comment.by, {
+        solved: isSolved ? 1 : 0,
+        replies: 1,
+        points: (isSolved ? 10 : 2) + isQaBonus,
+      });
+    }
+  }
+
+  const featuredRig: CommunitySpotlightRig | null = bestRigPost
+    ? {
+        postId: bestRigPost.id,
+        by: bestRigPost.by,
+        title: bestRigPost.title,
+        specSummary: (bestRigPost.specs ?? [])
+          .slice(0, 3)
+          .map(([, val]) => val)
+          .filter(Boolean)
+          .join(' · '),
+        cost:
+          typeof bestRigPost.cost === 'number' && bestRigPost.cost > 0 ? bestRigPost.cost : null,
+        likes: Math.max(0, Number(bestRigPost.likes) || 0),
+      }
+    : null;
+
+  let topHelperEntry: [
+    string,
+    { solvedCount: number; replyCount: number; likesTotal: number; score: number },
+  ] | null = null;
+  for (const entry of helperScores.entries()) {
+    if (!topHelperEntry || entry[1].score > topHelperEntry[1].score) {
+      topHelperEntry = entry;
+    }
+  }
+
+  const topHelper: CommunitySpotlightHelper | null = topHelperEntry
+    ? {
+        authorKey: topHelperEntry[0],
+        solvedCount: topHelperEntry[1].solvedCount,
+        replyCount: topHelperEntry[1].replyCount,
+        likesTotal: topHelperEntry[1].likesTotal,
+      }
+    : null;
+
+  return { featuredRig, topHelper };
+}
+

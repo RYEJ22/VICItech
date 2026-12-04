@@ -8,7 +8,7 @@ import {
   MessageSquare, ThumbsUp, Share2, Tag, User, Users, Award, PenSquare, Search, Image as ImageIcon, Send,
   CheckCircle2, HelpCircle, BookOpen, Cpu, Megaphone, X, LoaderCircle, Video, AlertCircle, Smile,
   Gamepad2, Code2, Palette, Laugh, Flag, ChevronDown, ChevronUp, Bookmark, ArrowUpRight,
-  Sliders, Star, Wrench, CornerDownRight, RotateCcw,
+  Sliders, Star, Wrench, CornerDownRight, RotateCcw, Sparkles, MoreHorizontal,
 } from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -36,10 +36,17 @@ import {
   toggleCommunityBookmark,
 } from "@/lib/community/community-posts";
 import {
+  COMMUNITY_POST_REACTIONS,
+  COMMUNITY_POST_REACTIONS_STORAGE_KEY,
+  COMMUNITY_POST_REACTIONS_UPDATED_EVENT,
   COMMUNITY_THREAD_SIGNALS_STORAGE_KEY,
   COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT,
+  EMPTY_POST_REACTIONS,
+  computeCommunitySpotlight,
+  loadAllPostReactions,
   loadAllThreadSignals,
   parseReplyCommentMeta,
+  togglePostReaction,
 } from "@/lib/community/community-thread-state";
 import {
   buildToolkitUrlFromPost,
@@ -230,9 +237,14 @@ const idr = (n) => new Intl.NumberFormat("id-ID", { style: "currency", currency:
 const num = (n) => new Intl.NumberFormat("id-ID").format(n);
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 const TAG_RE = /#[A-Za-z0-9_]+/g;
-const POST_BODY_CHAR_LIMIT = 240;
-const POST_BODY_LINE_LIMIT = 4;
-const AVATAR_TONES = ["bg-accent-subtle text-accent-hover", "bg-emerald-50 text-emerald-800", "bg-sky-50 text-sky-800", "bg-amber-50 text-amber-800"];
+const POST_BODY_CHAR_LIMIT = 190;
+const POST_BODY_LINE_LIMIT = 3;
+const AVATAR_TONES = [
+  "bg-accent-subtle text-accent-hover",
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+];
 
 function getTruncatedPostBody(rawText) {
   const text = typeof rawText === "string" ? rawText.trim() : "";
@@ -268,12 +280,12 @@ function getTruncatedPostBody(rawText) {
   };
 }
 
-function timeAgo(ts) {
+function timeAgo(ts, isEnglish = false) {
   const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return "baru saja";
-  if (m < 60) return `${m} mnt lalu`;
-  if (m < 1440) return `${Math.floor(m / 60)} jam lalu`;
-  return `${Math.floor(m / 1440)} hr lalu`;
+  if (m < 1) return isEnglish ? "just now" : "baru saja";
+  if (m < 60) return isEnglish ? `${m}m ago` : `${m} mnt lalu`;
+  if (m < 1440) return isEnglish ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 60)} jam lalu`;
+  return isEnglish ? `${Math.floor(m / 1440)}d ago` : `${Math.floor(m / 1440)} hr lalu`;
 }
 
 /* ───────────────────────── Small UI pieces ───────────────────────── */
@@ -283,9 +295,9 @@ const usernameHref = (username) =>
   typeof username === "string" && USERNAME_RE.test(username.toLowerCase()) ? `/profile/${encodeURIComponent(username.toLowerCase())}` : "";
 
 const COMMUNITY_PROFILE_COLUMNS_VISUAL =
-  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, role, visual_customization";
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, featured_rig, role, visual_customization";
 const COMMUNITY_PROFILE_COLUMNS_SETTINGS =
-  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, role, settings";
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, featured_rig, role, settings";
 const COMMUNITY_PROFILE_BASE_COLUMNS =
   "id, username, display_name, full_name, avatar_url, role";
 
@@ -409,7 +421,16 @@ function RichText({ text, onTag }) {
 
 /* ───────────────────────── Post creator ───────────────────────── */
 
-function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) {
+function Composer({
+  onPublish,
+  sectionRef,
+  titleInputRef,
+  canPublishOfficial,
+  isOpen = false,
+  onToggleOpen,
+  requestedFormat = null,
+  viewerAuthor = null,
+}) {
   const { t, isEnglish } = useLanguage();
   const com = t.routes.community;
   const [postFormat, setPostFormat] = useState("build");
@@ -437,16 +458,25 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
   const tags = useMemo(() => [...new Set(body.match(TAG_RE) ?? [])], [body]);
   const activeFormatMeta = COMMUNITY_POST_FORMAT_META[postFormat] || COMMUNITY_POST_FORMAT_META.build;
 
-  const handleSelectFormat = (fmt) => {
-    setPostFormat(fmt);
-    const targetDefault = COMMUNITY_POST_FORMAT_META[fmt]?.defaultCategory || "guide";
-    if (!["gaming", "dev", "creative", "meme", "news"].includes(cat)) {
-      setCat(targetDefault);
+  const handleSelectFormat = useCallback(
+    (fmt) => {
+      setPostFormat(fmt);
+      const targetDefault = COMMUNITY_POST_FORMAT_META[fmt]?.defaultCategory || "guide";
+      if (!["gaming", "dev", "creative", "meme", "news"].includes(cat)) {
+        setCat(targetDefault);
+      }
+      if (fmt === "build" && !attachedSpecs) {
+        setAttachedSpecs(true);
+      }
+    },
+    [attachedSpecs, cat],
+  );
+
+  useEffect(() => {
+    if (requestedFormat?.format && COMPOSER_FORMATS.includes(requestedFormat.format)) {
+      handleSelectFormat(requestedFormat.format);
     }
-    if (fmt === "build" && !attachedSpecs) {
-      setAttachedSpecs(true);
-    }
-  };
+  }, [requestedFormat, handleSelectFormat]);
 
   const handleAppendQuickTag = (tag) => {
     setBody((prev) => {
@@ -586,6 +616,19 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
     }
   };
 
+  const formatTitlePlaceholderMap = {
+    build: isEnglish
+      ? "e.g., Ryzen 5 7600 + RTX 4060 1080p SFF build under 14M"
+      : "cth. Rakit Ryzen 5 7600 + RTX 4060 hemat daya di bawah 14 jt",
+    help: isEnglish
+      ? "e.g., PC restarts under GPU load with 450W PSU — help diagnose?"
+      : "cth. PC restart saat main game pakai PSU 450W — cek penyebab?",
+    review: isEnglish
+      ? "e.g., 6-month thermals & battery review: ThinkPad T14 Gen 4 Grade A"
+      : "cth. Review suhu & baterai 6 bulan pakai ThinkPad T14 Grade A",
+    discussion: com.composerTitlePlaceholder,
+  };
+
   const formatPlaceholderMap = {
     build: isEnglish
       ? "Share your build parts, thermals, FPS or upgrade plan. Tap tags below to categorize faster."
@@ -600,21 +643,91 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
   };
 
   const field = `vt-form-control box-border min-h-11 w-full max-w-full min-w-0 rounded-lg border border-default bg-canvas px-3 py-2.5 text-sm text-primary placeholder:text-secondary ${focusRing}`;
+
+  if (!isOpen) {
+    return (
+      <section
+        id="community-composer"
+        ref={sectionRef}
+        aria-label={com.composerTitle}
+        className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-2xl border border-default bg-surface p-3 shadow-card sm:p-4"
+      >
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          {viewerAuthor && <Avatar author={viewerAuthor} size="h-10 w-10" />}
+          <button
+            type="button"
+            onClick={() => onToggleOpen?.(true)}
+            className={`vt-motion-press min-h-11 min-w-0 flex-1 rounded-full border border-default bg-canvas px-4 py-2 text-left text-xs text-secondary transition-colors hover:border-accent-primary/45 hover:text-primary sm:text-sm ${focusRing}`}
+          >
+            <span className="block truncate">
+              {isEnglish
+                ? "Share a rig, benchmark, or hardware question…"
+                : "Bagikan rakitan, review, atau kendala hardware…"}
+            </span>
+          </button>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-default pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {["build", "help"].map((quickFmt) => {
+              const meta = COMMUNITY_POST_FORMAT_META[quickFmt];
+              const QuickIcon = FORMAT_ICONS[quickFmt] || MessageSquare;
+              return (
+                <button
+                  key={quickFmt}
+                  type="button"
+                  onClick={() => {
+                    handleSelectFormat(quickFmt);
+                    onToggleOpen?.(true);
+                  }}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-default bg-canvas px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-accent-primary/45 hover:bg-subtle sm:min-h-9 ${focusRing}`}
+                >
+                  <QuickIcon className="h-3.5 w-3.5 shrink-0 text-accent-cta" aria-hidden="true" />
+                  <span>{isEnglish ? meta.en : meta.id}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleOpen?.(true)}
+            className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-accent-cta px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-cta-hover sm:min-h-9 ${focusRing}`}
+          >
+            <PenSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{com.createPostBtn}</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       id="community-composer"
       ref={sectionRef}
       aria-labelledby="composer-title"
-      className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-6"
+      className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="composer-title" className="tracking-tight flex min-w-0 items-start gap-2 font-sans text-lg font-bold leading-snug text-primary sm:items-center sm:text-xl">
           <PenSquare className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary sm:mt-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{com.composerTitle}</span>
         </h2>
-        <span className="font-mono text-[11px] font-medium text-secondary">
-          {isEnglish ? "Select Post Type" : "Pilih Format"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="hidden font-mono text-[11px] font-medium text-secondary sm:inline">
+            {isEnglish ? "Select Post Type" : "Pilih Format"}
+          </span>
+          {onToggleOpen && (
+            <button
+              type="button"
+              onClick={() => onToggleOpen(false)}
+              aria-label={isEnglish ? "Collapse post composer" : "Tutup editor postingan"}
+              className={`vt-motion-press inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-default bg-canvas text-secondary hover:text-primary sm:min-h-9 sm:min-w-9 ${focusRing}`}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Format Post Selector Chips */}
@@ -650,7 +763,7 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
       <div className="mt-3.5 grid min-w-0 grid-cols-1 gap-3 sm:mt-4 sm:grid-cols-3">
         <div className="min-w-0 sm:col-span-2">
           <label htmlFor="post-title" className="mb-1.5 block text-xs font-medium text-primary sm:text-sm">{com.composerTitleLabel}</label>
-          <input ref={titleInputRef} id="post-title" value={title} onChange={(e) => { setTitle(e.target.value); setError(""); }} maxLength={120} placeholder={com.composerTitlePlaceholder} className={field} />
+          <input ref={titleInputRef} id="post-title" value={title} onChange={(e) => { setTitle(e.target.value); setError(""); }} maxLength={120} placeholder={formatTitlePlaceholderMap[postFormat] || com.composerTitlePlaceholder} className={field} />
         </div>
         <div className="min-w-0">
           <label htmlFor="post-cat" className="mb-1.5 block text-xs font-medium text-primary sm:text-sm">{com.composerCategoryLabel}</label>
@@ -837,6 +950,37 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
               className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 font-mono text-xs text-primary ${focusRing}`}
             />
           </div>
+          {(() => {
+            const previewRows = [
+              ["CPU", specDraft.cpu.trim()],
+              ["GPU", specDraft.gpu.trim()],
+              ["RAM", specDraft.ram.trim()],
+              ["Storage", specDraft.storage.trim()],
+              ["PSU", specDraft.psu.trim()],
+            ].filter(([, val]) => Boolean(val));
+            const parsedPreviewCost = Number(String(specDraft.cost || "").replace(/[^0-9]/g, ""));
+            const hasPreviewCost = Number.isFinite(parsedPreviewCost) && parsedPreviewCost > 0;
+            if (previewRows.length === 0 && !hasPreviewCost) return null;
+            return (
+              <div className="rounded-lg border border-default bg-surface px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default pb-1.5">
+                  <span className="font-semibold text-primary">
+                    {isEnglish ? "Spec Card Preview" : "Pratinjau Kartu Spek"}
+                  </span>
+                  {hasPreviewCost && (
+                    <span className="font-mono font-semibold tabular-nums text-status-live">
+                      {idr(parsedPreviewCost)}
+                    </span>
+                  )}
+                </div>
+                {previewRows.length > 0 && (
+                  <p className="mt-1.5 truncate font-mono text-[11px] text-secondary">
+                    {previewRows.map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -923,6 +1067,8 @@ const PostCard = memo(function PostCard({
   bookmarked = false,
   onBookmark,
   isSolved = false,
+  reactions = EMPTY_POST_REACTIONS,
+  onReact,
 }) {
   const router = useRouter();
   const { t, isEnglish } = useLanguage();
@@ -937,10 +1083,30 @@ const PostCard = memo(function PostCard({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
   const [shareNote, setShareNote] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
   const commentInputRef = useRef(null);
   const commentEmojiTriggerRef = useRef(null);
   const commentGifTriggerRef = useRef(null);
+  const menuRef = useRef(null);
   const commentSelectionRef = useRef({ start: 0, end: 0 });
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const handleOutside = (event) => {
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEsc = (event) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [menuOpen]);
   const canSubmitComment = (draft.trim().length > 0 || Boolean(selectedGif)) && !submittingComment;
   const author = resolve(post.by);
   const cat = CATEGORIES[post.cat] || CATEGORIES.guide;
@@ -968,6 +1134,20 @@ const PostCard = memo(function PostCard({
   );
   const displayedBody = isTruncatable && !isExpanded ? truncatedBody : post.body;
   const bodyId = `post-body-${post.id}`;
+  const inlineReplyPlaceholder =
+    postFormat === "build"
+      ? isEnglish
+        ? "Comment on airflow, GPU headroom, or value…"
+        : "Komentari airflow, headroom GPU, atau value…"
+      : postFormat === "help"
+        ? isEnglish
+          ? "Share a fix, PSU tip, or diagnostic step…"
+          : "Bagikan solusi, saran PSU, atau langkah cek…"
+        : postFormat === "review"
+          ? isEnglish
+            ? "Ask about battery life, thermals, or QC wear…"
+            : "Tanya daya tahan baterai, suhu, atau kondisi unit…"
+          : com.replyPlaceholder;
 
   useEffect(() => {
     if (!shareNote) return;
@@ -981,8 +1161,12 @@ const PostCard = memo(function PostCard({
     const text = post.specs
       ? `${post.title}\n${post.specs.map(([k, v]) => `${k}: ${v}`).join("\n")}${post.cost ? `\nTotal: ${idr(post.cost)}` : ""}\n${postUrl}`
       : `${post.title}\n${postUrl}`;
-    try { await navigator.clipboard.writeText(text); setShareNote("Tautan disalin ke papan klip"); }
-    catch { setShareNote("Fitur salin tidak tersedia di browser ini"); }
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareNote(isEnglish ? "Link copied to clipboard" : "Tautan disalin ke papan klip");
+    } catch {
+      setShareNote(isEnglish ? "Copy unavailable in this browser" : "Fitur salin tidak tersedia di browser ini");
+    }
   };
 
   const handleCardClick = (event) => {
@@ -993,7 +1177,7 @@ const PostCard = memo(function PostCard({
     const target = event.target;
     if (
       target instanceof Element &&
-      target.closest("a, button, input, textarea, select, video, audio, label, [role='button'], [role='dialog']")
+      target.closest("a, button, input, textarea, select, video, audio, label, [role='button'], [role='dialog'], [role='menu'], [role='menuitem']")
     ) {
       return;
     }
@@ -1099,7 +1283,7 @@ const PostCard = memo(function PostCard({
           ? { borderTopWidth: "3px", borderTopColor: author.accentColor }
           : undefined
       }
-      className={`vt-card-lift box-border w-full max-w-full min-w-0 cursor-pointer overflow-hidden rounded-2xl border bg-surface p-4 shadow-sm transition-colors hover:border-strong sm:p-6 ${
+      className={`vt-card-lift box-border w-full max-w-full min-w-0 cursor-pointer overflow-visible rounded-2xl border bg-surface p-4 shadow-sm transition-colors hover:border-strong sm:p-5 ${
         isOfficialAnnouncement
           ? "border-accent-primary/40 border-l-4 border-l-accent-primary"
           : "border-default"
@@ -1126,24 +1310,27 @@ const PostCard = memo(function PostCard({
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-secondary">{timeAgo(post.createdAt)}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-secondary">
+              <span>{timeAgo(post.createdAt, isEnglish)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <CatIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{com.categories[post.cat] || cat.label}</span>
+              </span>
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
-          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${formatMeta.badgeClass}`}>
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${formatMeta.badgeClass}`}>
             <FormatIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{isEnglish ? formatMeta.en : formatMeta.id}</span>
           </span>
           {isSolved && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{isEnglish ? "Solved" : "Terjawab"}</span>
             </span>
           )}
-          <span className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:text-xs ${cat.cls || "border-default bg-subtle text-primary"}`}>
-            <CatIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">{com.categories[post.cat] || cat.label}</span>
-          </span>
         </div>
       </header>
 
@@ -1157,8 +1344,8 @@ const PostCard = memo(function PostCard({
       </h3>
       <p
         id={bodyId}
-        className={`mt-2 min-w-0 break-words whitespace-pre-line text-sm leading-relaxed text-secondary ${
-          isTruncatable && !isExpanded ? "line-clamp-4" : ""
+        className={`mt-2.5 max-w-[68ch] min-w-0 break-words whitespace-pre-line text-sm leading-relaxed text-secondary ${
+          isTruncatable && !isExpanded ? "line-clamp-3" : ""
         }`}
       >
         <RichText text={displayedBody} onTag={onTag} />
@@ -1210,8 +1397,13 @@ const PostCard = memo(function PostCard({
       )}
 
       {(mediaUrls.length > 0 || post.mediaType) && (mediaUnavailable || mediaUrls.length === 0 ? (
-        <div role="status" className="mt-3 grid aspect-video place-items-center rounded-lg border border-dashed border-default bg-canvas px-4 text-center text-xs text-secondary">
-          Media tidak tersedia. Postingan tetap dapat dibaca.
+        <div role="status" className="vt-grid-bg mt-3 flex aspect-video flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-default bg-canvas px-4 text-center text-xs text-secondary">
+          <ImageIcon className="h-7 w-7 text-secondary/80" strokeWidth={1.5} aria-hidden="true" />
+          <span>
+            {isEnglish
+              ? "Media preview unavailable. Post content remains readable."
+              : "Pratinjau media tidak tersedia. Isi postingan tetap dapat dibaca."}
+          </span>
         </div>
       ) : (
         isVideoPost ? (
@@ -1229,18 +1421,18 @@ const PostCard = memo(function PostCard({
           <button
             type="button"
             onClick={() => onOpenMedia?.(mediaUrls, 0, post.title)}
-            aria-label={`Perbesar gambar dari ${post.title}`}
-            className={`mt-3 block aspect-video w-full overflow-hidden rounded-lg border border-default bg-canvas ${focusRing}`}
+            aria-label={isEnglish ? `Zoom image from ${post.title}` : `Perbesar gambar dari ${post.title}`}
+            className={`group mt-3 block aspect-video w-full overflow-hidden rounded-lg border border-default bg-canvas ${focusRing}`}
           >
             <img
               src={mediaUrls[0]}
               alt={post.title}
               width={800}
-              height={600}
+              height={450}
               loading="lazy"
               decoding="async"
               onError={() => setMediaUnavailable(true)}
-              className="h-full w-full object-contain transition hover:opacity-95"
+              className="vt-media-zoom h-full w-full object-cover transition-opacity hover:opacity-95"
             />
           </button>
         ) : (
@@ -1250,18 +1442,22 @@ const PostCard = memo(function PostCard({
                 key={`${url}-${idx}`}
                 type="button"
                 onClick={() => onOpenMedia?.(mediaUrls, idx, post.title)}
-                aria-label={`Perbesar gambar ${idx + 1} dari ${post.title}`}
-                className={`overflow-hidden rounded-lg border border-default bg-canvas ${focusRing}`}
+                aria-label={
+                  isEnglish
+                    ? `Zoom image ${idx + 1} from ${post.title}`
+                    : `Perbesar gambar ${idx + 1} dari ${post.title}`
+                }
+                className={`group overflow-hidden rounded-lg border border-default bg-canvas ${focusRing}`}
               >
                 <img
                   src={url}
                   alt={`${post.title} (${idx + 1})`}
                   width={480}
-                  height={360}
+                  height={270}
                   loading="lazy"
                   decoding="async"
                   onError={() => setMediaUnavailable(true)}
-                  className="aspect-video w-full object-cover transition hover:opacity-95"
+                  className="vt-media-zoom aspect-video w-full object-cover transition-opacity hover:opacity-95"
                 />
               </button>
             ))}
@@ -1275,83 +1471,161 @@ const PostCard = memo(function PostCard({
 
       {post.specs && (
         <div className="mt-3 min-w-0 overflow-hidden rounded-lg border border-default bg-canvas">
-          <p className="flex items-center gap-1.5 border-b border-default px-3 py-2 text-xs text-secondary"><Cpu className="h-3.5 w-3.5 shrink-0 text-accent-primary" /> {com.specsHeader}</p>
+          <div className="flex items-center justify-between gap-2 border-b border-default px-3 py-2 text-xs text-secondary">
+            <p className="flex items-center gap-1.5">
+              <Cpu className="h-3.5 w-3.5 shrink-0 text-accent-primary" aria-hidden="true" />
+              <span>{com.specsHeader}</span>
+            </p>
+            {post.specs.length > 4 && (
+              <Link
+                href={postHref}
+                className="font-mono text-[11px] font-semibold tabular-nums text-accent-cta hover:underline"
+              >
+                +{post.specs.length - 4} {isEnglish ? "more" : "lainnya"}
+              </Link>
+            )}
+          </div>
           <dl className="grid gap-x-6 px-3 py-2 text-sm sm:grid-cols-2">
-            {post.specs.map(([k, v]) => (
-              <div key={k} className="flex min-w-0 justify-between gap-3 py-1"><dt className="min-w-0 break-words text-secondary">{k}</dt><dd className="min-w-0 break-words text-right text-primary">{v}</dd></div>
+            {post.specs.slice(0, 4).map(([k, v]) => (
+              <div key={k} className="flex min-w-0 justify-between gap-3 py-1"><dt className="min-w-0 break-words text-secondary">{k}</dt><dd className="min-w-0 break-words text-right font-mono text-xs text-primary sm:text-sm">{v}</dd></div>
             ))}
           </dl>
-          {(post.cost || toolkitHref) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-default px-3 py-2 text-sm">
-              {post.cost ? (
-                <p className="flex items-center gap-2">
-                  <span className="text-secondary">{com.specsTotalLabel}</span>
-                  <span className="font-mono font-semibold tabular-nums text-status-live">{idr(post.cost)}</span>
-                </p>
-              ) : (
-                <span />
-              )}
-              {toolkitHref && (
-                <Link
-                  href={toolkitHref}
-                  className={`vt-btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-subtle px-2.5 py-1 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 ${focusRing}`}
-                >
-                  <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isEnglish ? "Load in Toolkit" : "Uji di Toolkit"}</span>
-                </Link>
-              )}
+          {post.cost && (
+            <div className="flex items-center justify-between gap-2 border-t border-default px-3 py-2 text-xs sm:text-sm">
+              <span className="text-secondary">{com.specsTotalLabel}</span>
+              <span className="font-mono font-semibold tabular-nums text-status-live">{idr(post.cost)}</span>
             </div>
           )}
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-1 border-t border-default pt-3">
+      {onReact && (
+        <div
+          aria-label={isEnglish ? "Quick build reactions" : "Reaksi cepat"}
+          className="mt-3 flex flex-wrap items-center gap-1.5"
+        >
+          {COMMUNITY_POST_REACTIONS.map((reaction) => {
+            const count = reactions?.counts?.[reaction.id] ?? 0;
+            const active = Array.isArray(reactions?.viewerReactions)
+              ? reactions.viewerReactions.includes(reaction.id)
+              : false;
+            return (
+              <button
+                key={reaction.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onReact(post.id, reaction.id)}
+                className={`vt-motion-press inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-8 ${focusRing} ${
+                  active
+                    ? "border-accent-primary/40 bg-accent-subtle text-accent-cta font-semibold"
+                    : "border-default bg-canvas text-secondary hover:border-strong hover:text-primary"
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{isEnglish ? reaction.enLabel : reaction.idLabel}</span>
+                {count > 0 && (
+                  <span className="font-mono text-[10px] tabular-nums opacity-85">{count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-default pt-3">
         <button type="button" aria-pressed={post.liked} onClick={() => onLike(post.id)} className={`${action} ${post.liked ? "bg-accent-subtle text-accent-hover" : "text-secondary hover:bg-subtle hover:text-primary"}`}>
           <ThumbsUp key={post.liked ? "liked" : "idle"} className={`h-4 w-4 ${post.liked ? "vt-motion-pop" : ""}`} fill={post.liked ? "currentColor" : "none"} aria-hidden="true" /> <span key={post.likes} className="vt-motion-pop font-mono tabular-nums">{post.likes}</span>
-          <span className="sr-only">{post.liked ? "suka, Anda menyukai postingan ini" : "suka"}</span>
+          <span className="sr-only">{post.liked ? (isEnglish ? "like, liked" : "suka, Anda menyukai postingan ini") : (isEnglish ? "like" : "suka")}</span>
         </button>
+
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`${action} ${open ? "bg-subtle text-primary" : "text-secondary hover:bg-subtle hover:text-primary"}`}>
-          <MessageSquare className="h-4 w-4" aria-hidden="true" /> <span className="font-mono tabular-nums">{post.comments.length}</span> {com.commentsLabel}
+          <MessageSquare className="h-4 w-4" aria-hidden="true" /> <span className="font-mono tabular-nums">{post.comments.length}</span>
+          <span className="hidden sm:inline">{isEnglish ? "Reply" : "Balas"}</span>
         </button>
-        <div className="ml-auto flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            aria-pressed={bookmarked}
-            aria-label={
-              bookmarked
-                ? isEnglish
-                  ? `Remove bookmark for ${post.title}`
-                  : `Hapus simpanan ${post.title}`
-                : isEnglish
-                  ? `Bookmark ${post.title}`
-                  : `Simpan ${post.title}`
-            }
-            onClick={() => onBookmark?.(post.id)}
-            className={`${action} ${bookmarked ? "bg-accent-subtle text-accent-hover" : "text-secondary hover:bg-subtle hover:text-primary"}`}
-          >
-            <Bookmark className="h-4 w-4" fill={bookmarked ? "currentColor" : "none"} aria-hidden="true" />
-            <span className="hidden sm:inline">{bookmarked ? (isEnglish ? "Saved" : "Disimpan") : (isEnglish ? "Save" : "Simpan")}</span>
-          </button>
-          <button type="button" onClick={share} className={`${action} text-secondary hover:bg-subtle hover:text-primary`}>
-            <Share2 className="h-4 w-4" aria-hidden="true" /> <span className="hidden md:inline">{post.specs ? com.shareSpecsBtn : com.shareBtn}</span>
-          </button>
-          <button
-            type="button"
-            aria-expanded={reportOpen}
-            aria-label={`${com.reportBtn} ${post.title}`}
-            onClick={() => setReportOpen((v) => !v)}
-            className={`${action} ${reportOpen ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "text-secondary hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300"}`}
-          >
-            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">{com.reportBtn}</span>
-          </button>
-          <Link
-            href={postHref}
-            className={`${action} border border-default bg-canvas text-primary hover:border-accent-primary/45 hover:text-accent-primary`}
-          >
-            <span>{isEnglish ? "Detail" : "Buka"}</span>
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </Link>
+
+        <button
+          type="button"
+          aria-pressed={bookmarked}
+          aria-label={
+            bookmarked
+              ? isEnglish
+                ? `Remove bookmark for ${post.title}`
+                : `Hapus simpanan ${post.title}`
+              : isEnglish
+                ? `Bookmark ${post.title}`
+                : `Simpan ${post.title}`
+          }
+          onClick={() => onBookmark?.(post.id)}
+          className={`${action} ${bookmarked ? "bg-accent-subtle text-accent-hover" : "text-secondary hover:bg-subtle hover:text-primary"}`}
+        >
+          <Bookmark className="h-4 w-4" fill={bookmarked ? "currentColor" : "none"} aria-hidden="true" />
+          <span className="hidden sm:inline">{bookmarked ? (isEnglish ? "Saved" : "Disimpan") : (isEnglish ? "Save" : "Simpan")}</span>
+        </button>
+
+        <div className="ml-auto flex items-center gap-1.5">
+          {toolkitHref && (
+            <Link
+              href={toolkitHref}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-subtle px-3 py-1.5 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 sm:min-h-10 ${focusRing}`}
+            >
+              <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{isEnglish ? "Test in Toolkit" : "Uji di Toolkit"}</span>
+            </Link>
+          )}
+
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={isEnglish ? `More actions for ${post.title}` : `Opsi lainnya untuk ${post.title}`}
+              onClick={() => setMenuOpen((v) => !v)}
+              className={`vt-motion-press inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-default bg-canvas text-secondary transition-colors hover:border-strong hover:text-primary sm:min-h-10 sm:min-w-10 ${focusRing}`}
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                className="vt-panel-enter absolute bottom-full right-0 z-30 mb-1.5 min-w-[11.5rem] rounded-xl border border-default bg-surface p-1.5 shadow-floating"
+              >
+                <Link
+                  href={postHref}
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-primary hover:bg-subtle ${focusRing}`}
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                  <span>{isEnglish ? "Open Detail" : "Buka Detail"}</span>
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    void share();
+                    setMenuOpen(false);
+                  }}
+                  className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-primary hover:bg-subtle ${focusRing}`}
+                >
+                  <Share2 className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                  <span>{isEnglish ? "Copy Link" : "Salin Tautan"}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setReportOpen((v) => !v);
+                    setMenuOpen(false);
+                  }}
+                  className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-500/15 dark:text-rose-300 ${focusRing}`}
+                >
+                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{com.reportBtn}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1359,7 +1633,10 @@ const PostCard = memo(function PostCard({
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 py-2.5 text-xs">
           <span className="font-semibold text-rose-800 dark:text-rose-200">{com.reportPrompt}</span>
           <div className="flex flex-wrap gap-1.5">
-            {["Spam / Penipuan", "Data Pribadi (UU PDP)", "Konten Tidak Pantas"].map((reason) => (
+            {(isEnglish
+              ? ["Spam / Scam", "Personal Data (UU PDP)", "Inappropriate Content"]
+              : ["Spam / Penipuan", "Data Pribadi (UU PDP)", "Konten Tidak Pantas"]
+            ).map((reason) => (
               <button
                 key={reason}
                 type="button"
@@ -1407,7 +1684,7 @@ const PostCard = memo(function PostCard({
                       accentColor={commenter.accentColor}
                       compact
                     />
-                    <span className="text-xs text-secondary">{com.roles[commenter.role] || com.roles.member} · {timeAgo(c.createdAt)}</span>
+                    <span className="text-xs text-secondary">{com.roles[commenter.role] || com.roles.member} · {timeAgo(c.createdAt, isEnglish)}</span>
                   </div>
                   {cleanText ? (
                     <p className="break-words whitespace-pre-line text-sm text-secondary">{cleanText}</p>
@@ -1499,7 +1776,7 @@ const PostCard = memo(function PostCard({
             >
               GIF
             </button>
-            <label htmlFor={`reply-${post.id}`} className="sr-only">{com.replyPlaceholder}</label>
+            <label htmlFor={`reply-${post.id}`} className="sr-only">{inlineReplyPlaceholder}</label>
             <input
               ref={commentInputRef}
               id={`reply-${post.id}`}
@@ -1512,7 +1789,7 @@ const PostCard = memo(function PostCard({
               onClick={(e) => syncCommentSelection(e.currentTarget)}
               onKeyUp={(e) => syncCommentSelection(e.currentTarget)}
               onSelect={(e) => syncCommentSelection(e.currentTarget)}
-              placeholder={com.replyPlaceholder}
+              placeholder={inlineReplyPlaceholder}
               className={`box-border min-h-11 w-full min-w-0 flex-1 rounded-lg border border-default bg-surface px-3 py-2 text-sm text-primary placeholder:text-secondary ${focusRing}`}
             />
             <button
@@ -1570,11 +1847,43 @@ function normalizeProfileMember(row, currentUserId = "") {
     visualStyle,
     bio: typeof row?.bio === "string" ? row.bio.trim() : "",
     statusText: typeof row?.status_text === "string" ? row.status_text.trim() : "",
+    featuredRig: typeof row?.featured_rig === "string" ? row.featured_rig.trim() : "",
     href: usernameHref(rawUsername) || (isUuid(row?.id) ? `/profile/${encodeURIComponent(row.id)}` : ""),
     messageHref: buildMemberMessageHref({ id: row?.id, username: rawUsername }),
     isSelf,
   };
 }
+
+const SAMPLE_DIRECTORY_SEEDS = {
+  rizky: {
+    status_text: "Bench QC & SFF thermal tuning",
+    featured_rig: "Ryzen 7 7700X · RTX 4070 Super",
+  },
+  dewi: {
+    status_text: "Docker & ThinkPad Grade A QC",
+    featured_rig: "ThinkPad T14 Gen 4 · 16 GB DDR5",
+  },
+  hendra: {
+    status_text: "Maintaining 36-PC CBT school lab",
+    featured_rig: "Lab CBT Rig · Core i5-12400",
+  },
+  sari: {
+    status_text: "Networking & lab imaging",
+    featured_rig: "MicroServer Proxmox · 64 GB ECC",
+  },
+  bagas: {
+    status_text: "1080p esports & clean cable builds",
+    featured_rig: "Ryzen 5 7600 · RTX 4060 8 GB",
+  },
+  nadia: {
+    status_text: "Color-calibrated 4K editing rig",
+    featured_rig: "Ryzen 7 7800X3D · 32 GB DDR5",
+  },
+  fajar: {
+    status_text: "IT procurement & office PC rollout",
+    featured_rig: "Office Fleet · i5-12400 / GTX 1650",
+  },
+};
 
 const SAMPLE_DIRECTORY_MEMBERS = Object.entries(AUTHORS)
   .filter(([key]) => key !== "you" && key !== "team")
@@ -1585,15 +1894,25 @@ const SAMPLE_DIRECTORY_MEMBERS = Object.entries(AUTHORS)
       full_name: info.name,
       display_name: info.name,
       role: info.role,
+      ...(SAMPLE_DIRECTORY_SEEDS[key] || {}),
     }),
   );
 
-function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
-  const { t } = useLanguage();
+function MemberSearchCard({ member, postCount = 0, primaryRig = "", onViewPosts }) {
+  const { t, isEnglish } = useLanguage();
   const com = t.routes.community;
+  const resolvedRig = member.featuredRig || primaryRig;
+  const summaryLine = member.bio || member.statusText;
   return (
-    <article className="vt-card-lift box-border flex w-full max-w-full min-w-0 flex-col justify-between gap-3.5 rounded-xl border border-default bg-surface p-3.5 shadow-card sm:flex-row sm:items-center sm:p-4">
-      <div className="flex min-w-0 items-start gap-3">
+    <article
+      style={
+        member.accentColor
+          ? { borderLeftWidth: "3px", borderLeftColor: member.accentColor }
+          : undefined
+      }
+      className="vt-card-lift box-border flex w-full max-w-full min-w-0 flex-col justify-between gap-2.5 rounded-xl border border-default bg-surface px-3 py-2.5 shadow-card sm:flex-row sm:items-center sm:gap-3 sm:px-3.5"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
         <Avatar
           author={{
             userId: member.id,
@@ -1604,19 +1923,19 @@ function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
             href: member.href,
             isSelf: member.isSelf,
           }}
-          size="h-11 w-11"
+          size="h-10 w-10"
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             {member.href ? (
               <Link
                 href={member.href}
-                className="truncate font-semibold text-primary hover:text-accent-primary"
+                className="truncate text-sm font-semibold text-primary hover:text-accent-primary"
               >
                 {member.name}
               </Link>
             ) : (
-              <span className="truncate font-semibold text-primary">{member.name}</span>
+              <span className="truncate text-sm font-semibold text-primary">{member.name}</span>
             )}
             <RoleBadge role={member.role} />
             <ProfileIdentityBadges
@@ -1625,42 +1944,50 @@ function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
               compact
             />
             {member.isSelf && (
-              <span className="rounded-md border border-default bg-canvas px-2 py-0.5 text-[11px] font-medium text-secondary">
-                Anda
+              <span className="rounded-md border border-default bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                {isEnglish ? "You" : "Anda"}
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-secondary">
+
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-secondary">
             {member.username && (
-              <span className="font-mono text-secondary">@{member.username}</span>
+              <span className="shrink-0 font-mono text-secondary">@{member.username}</span>
             )}
             {postCount > 0 && (
-              <span>· {postCount} {com.sidebarPostsUnit}</span>
+              <>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => onViewPosts(member)}
+                  className="shrink-0 font-medium tabular-nums text-secondary underline-offset-2 hover:text-accent-cta hover:underline"
+                >
+                  {postCount} {com.sidebarPostsUnit}
+                </button>
+              </>
             )}
-            {member.statusText && (
-              <span className="truncate">· {member.statusText}</span>
+            {resolvedRig && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex min-w-0 max-w-full items-center gap-1 font-mono text-primary">
+                  <Cpu className="h-3 w-3 shrink-0 text-accent-cta" aria-hidden="true" />
+                  <span className="truncate">{resolvedRig}</span>
+                </span>
+              </>
             )}
           </div>
-          {member.bio && (
-            <p className="mt-1 line-clamp-1 text-xs text-secondary">{member.bio}</p>
+
+          {summaryLine && (
+            <p className="mt-0.5 line-clamp-1 text-xs text-secondary">{summaryLine}</p>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-        <button
-          type="button"
-          onClick={() => onViewPosts(member)}
-          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary transition-all duration-200 ease-smooth hover:border-strong hover:bg-subtle active:scale-[0.98] sm:min-h-10 sm:flex-initial ${focusRing}`}
-        >
-          <MessageSquare className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
-          <span>{com.memberViewPosts}</span>
-        </button>
-
+      <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
         {member.href && (
           <Link
             href={member.href}
-            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-surface px-3 py-2 text-xs font-medium text-primary transition-all duration-200 ease-smooth hover:border-strong hover:bg-subtle active:scale-[0.98] sm:min-h-10 sm:flex-initial ${focusRing}`}
+            className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-strong hover:bg-subtle sm:min-h-9 sm:flex-initial ${focusRing}`}
           >
             <User className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
             <span>{com.memberProfile}</span>
@@ -1670,7 +1997,7 @@ function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
         {!member.isSelf && (
           <Link
             href={member.messageHref}
-            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-3.5 py-2 text-xs font-semibold text-white shadow-card transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] sm:min-h-10 sm:flex-initial ${focusRing}`}
+            className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 text-xs font-semibold text-white shadow-card transition-colors hover:bg-accent-hover sm:min-h-9 sm:flex-initial ${focusRing}`}
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{com.memberSendDm}</span>
@@ -1817,10 +2144,14 @@ export default function CommunityHub() {
   const [lightbox, setLightbox] = useState(null);
   const [bookmarkedIds, setBookmarkedIds] = useState(() => new Set());
   const [threadSignalsMap, setThreadSignalsMap] = useState(() => ({}));
+  const [postReactionsMap, setPostReactionsMap] = useState(() => ({}));
   const requestedProfiles = useRef(new Set());
   const likingIdsRef = useRef(new Set());
   const composerSectionRef = useRef(null);
   const composerTitleInputRef = useRef(null);
+  const feedSectionRef = useRef(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [requestedFormat, setRequestedFormat] = useState(null);
 
   useEffect(() => {
     const syncBookmarks = () => setBookmarkedIds(loadCommunityBookmarks());
@@ -1838,16 +2169,29 @@ export default function CommunityHub() {
 
   useEffect(() => {
     const syncSignals = () => setThreadSignalsMap(loadAllThreadSignals());
+    const syncReactions = () => setPostReactionsMap(loadAllPostReactions());
     syncSignals();
+    syncReactions();
     const handleStorage = (event) => {
       if (event.key === COMMUNITY_THREAD_SIGNALS_STORAGE_KEY) syncSignals();
+      if (event.key === COMMUNITY_POST_REACTIONS_STORAGE_KEY) syncReactions();
     };
     window.addEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, syncSignals);
+    window.addEventListener(COMMUNITY_POST_REACTIONS_UPDATED_EVENT, syncReactions);
     window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, syncSignals);
+      window.removeEventListener(COMMUNITY_POST_REACTIONS_UPDATED_EVENT, syncReactions);
       window.removeEventListener("storage", handleStorage);
     };
+  }, []);
+
+  const handleTogglePostReaction = useCallback((postId, reactionId) => {
+    const next = togglePostReaction(postId, reactionId);
+    setPostReactionsMap((prev) => ({
+      ...prev,
+      [postId]: next,
+    }));
   }, []);
 
   const handleToggleBookmark = useCallback((postId) => {
@@ -2275,6 +2619,30 @@ export default function CommunityHub() {
     return countsMap;
   }, [posts, resolve]);
 
+  const rigByAuthor = useMemo(() => {
+    const map = new Map();
+    for (const p of posts) {
+      if (!p.by || !Array.isArray(p.specs) || p.specs.length === 0) continue;
+      const summary = p.specs
+        .slice(0, 2)
+        .map(([, val]) => val)
+        .filter(Boolean)
+        .join(" · ");
+      if (!summary) continue;
+      if (!map.has(p.by)) map.set(p.by, summary);
+      const authorMeta = resolve(p.by);
+      if (authorMeta?.name && !map.has(authorMeta.name.toLowerCase())) {
+        map.set(authorMeta.name.toLowerCase(), summary);
+      }
+    }
+    return map;
+  }, [posts, resolve]);
+
+  const spotlight = useMemo(
+    () => computeCommunitySpotlight(posts, threadSignalsMap),
+    [posts, threadSignalsMap],
+  );
+
   const withSpecsCount = useMemo(
     () => posts.filter((p) => Array.isArray(p.specs) && p.specs.length > 0).length,
     [posts],
@@ -2629,6 +2997,7 @@ export default function CommunityHub() {
       setFormatFilter("all");
       setCategory("all");
       setQuery("");
+      setComposerOpen(false);
       return true;
     } catch (publishError) {
       setPublishError(publishError instanceof Error ? publishError.message : "Gagal menerbitkan postingan.");
@@ -2641,7 +3010,7 @@ export default function CommunityHub() {
     setAuthorFilter(null);
     setFormatFilter("all");
     setCategory("all");
-    setQuery(tag);
+    setQuery((prev) => (prev.trim().toLowerCase() === tag.toLowerCase() ? "" : tag));
   }, []);
   const clearFilters = useCallback(() => {
     setSearchMode("posts");
@@ -2665,12 +3034,18 @@ export default function CommunityHub() {
     setLightbox({ images, index, title });
   }, []);
   const closeLightbox = useCallback(() => setLightbox(null), []);
-  const handleFocusComposer = useCallback(() => {
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const isReducedMotionEnabled = () =>
+    typeof window !== "undefined" &&
+    (document.documentElement.dataset.reducedMotion === "true" ||
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches));
+  const handleFocusComposer = useCallback((preferredFormat = null) => {
+    if (preferredFormat) {
+      setRequestedFormat({ format: preferredFormat, nonce: Date.now() });
+    }
+    setComposerOpen(true);
+    const reduced = isReducedMotionEnabled();
     composerSectionRef.current?.scrollIntoView({
-      behavior: prefersReduced ? "auto" : "smooth",
+      behavior: reduced ? "auto" : "smooth",
       block: "start",
     });
     if (typeof window !== "undefined") {
@@ -2679,10 +3054,18 @@ export default function CommunityHub() {
       });
     }
   }, []);
+  const handleJumpToFeed = useCallback(() => {
+    const reduced = isReducedMotionEnabled();
+    setSearchMode("posts");
+    feedSectionRef.current?.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+  }, []);
 
   return (
     <div className={`${communityStyles.communityShell ?? ""} w-full max-w-full min-w-0 overflow-x-clip bg-canvas text-primary antialiased`}>
-      <div className="box-border mx-auto w-full max-w-7xl min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pb-24 sm:pt-10 lg:px-8">
+      <div className="box-border mx-auto w-full max-w-6xl min-w-0 px-4 pb-28 pt-5 sm:px-6 sm:pb-24 sm:pt-9 lg:px-8">
         <header className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={isSampleFallback ? "vt-badge-sample" : "vt-badge-live"}>
@@ -2698,14 +3081,49 @@ export default function CommunityHub() {
           <p className="mt-2 max-w-2xl break-words text-xs leading-relaxed text-secondary sm:mt-3 sm:text-base">
             {com.desc}
           </p>
-          <button
-            type="button"
-            onClick={handleFocusComposer}
-            className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-accent-primary/25 bg-surface px-4 py-2 text-xs font-medium text-accent-hover transition hover:bg-accent-subtle sm:mt-5 sm:px-5 sm:py-2.5 sm:text-sm ${focusRing}`}
-          >
-            <PenSquare className="h-4 w-4 text-accent-primary" aria-hidden="true" />
-            <span>{com.createPostBtn}</span>
-          </button>
+          <div className="mt-4 flex flex-wrap items-center gap-2 sm:mt-5">
+            <button
+              type="button"
+              onClick={() => handleFocusComposer()}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-full bg-accent-cta px-4 py-2 text-xs font-semibold text-white shadow-card transition hover:bg-accent-cta-hover sm:px-5 sm:py-2.5 sm:text-sm ${focusRing}`}
+            >
+              <PenSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{com.createPostBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={formatFilter === "saved"}
+              onClick={() => {
+                setSearchMode("posts");
+                setFormatFilter((prev) => (prev === "saved" ? "all" : "saved"));
+              }}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition sm:text-sm ${focusRing} ${
+                formatFilter === "saved"
+                  ? "border-accent-primary bg-accent-subtle text-accent-cta"
+                  : "border-default bg-surface text-primary hover:border-accent-primary/40 hover:bg-subtle"
+              }`}
+            >
+              <Bookmark
+                className="h-4 w-4 shrink-0"
+                fill={formatFilter === "saved" ? "currentColor" : "none"}
+                aria-hidden="true"
+              />
+              <span>{isEnglish ? "Saved" : "Tersimpan"}</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-85">
+                {bookmarkedIds.size}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleJumpToFeed}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-full border border-default bg-surface px-4 py-2 text-xs font-medium text-secondary transition hover:border-strong hover:text-primary sm:text-sm ${focusRing}`}
+            >
+              <MessageSquare className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+              <span>{isEnglish ? "Jump to Feed" : "Ke Feed"}</span>
+            </button>
+          </div>
         </header>
 
         <div className="mt-4 grid w-full max-w-full min-w-0 grid-cols-1 gap-4 sm:mt-8 sm:gap-6 lg:grid-cols-3">
@@ -2715,8 +3133,133 @@ export default function CommunityHub() {
               canPublishOfficial={canPublishOfficial}
               sectionRef={composerSectionRef}
               titleInputRef={composerTitleInputRef}
+              isOpen={composerOpen}
+              onToggleOpen={(openState) => {
+                setComposerOpen(openState);
+                if (openState && typeof window !== "undefined") {
+                  window.requestAnimationFrame(() => {
+                    composerTitleInputRef.current?.focus({ preventScroll: true });
+                  });
+                }
+              }}
+              requestedFormat={requestedFormat}
+              viewerAuthor={resolve("you")}
             />
             {publishError && <p role="alert" className="break-words rounded-lg border border-amber-500/35 bg-amber-500/15 p-3 text-sm text-amber-800 dark:text-amber-300">{publishError}</p>}
+
+            {!isLoadingPosts && (spotlight.featuredRig || spotlight.topHelper) && (
+              <section
+                aria-label={isEnglish ? "Community highlights" : "Sorotan komunitas"}
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+              >
+                {spotlight.featuredRig && (() => {
+                  const rigAuthor = resolve(spotlight.featuredRig.by);
+                  return (
+                    <Link
+                      href={resolveCommunityPostHref(spotlight.featuredRig.postId)}
+                      className={`vt-card-lift group flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-default bg-surface p-3.5 shadow-sm transition hover:border-accent-primary/45 ${focusRing}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-accent-primary/30 bg-accent-subtle px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-cta">
+                          <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{isEnglish ? "Featured Rig" : "Rakitan Pilihan"}</span>
+                        </span>
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-secondary">
+                          {spotlight.featuredRig.likes} {isEnglish ? "likes" : "suka"}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="line-clamp-1 font-sans text-sm font-bold text-primary group-hover:text-accent-cta">
+                          {spotlight.featuredRig.title}
+                        </p>
+                        {spotlight.featuredRig.specSummary && (
+                          <p className="mt-0.5 truncate font-mono text-[11px] text-secondary">
+                            {spotlight.featuredRig.specSummary}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-secondary">
+                        <span className="truncate font-medium">
+                          {isEnglish ? "By" : "Oleh"} {rigAuthor.name}
+                        </span>
+                        {spotlight.featuredRig.cost && (
+                          <span className="shrink-0 font-mono font-semibold tabular-nums text-status-live">
+                            {idr(spotlight.featuredRig.cost)}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })()}
+
+                {spotlight.topHelper && (() => {
+                  const helperAuthor = resolve(spotlight.topHelper.authorKey);
+                  const helperProfile = helperAuthor.href;
+                  return (
+                    <div className="box-border flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-default bg-surface p-3.5 shadow-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          <Award className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{isEnglish ? "Top Helper" : "Helper Teraktif"}</span>
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums text-secondary">
+                          {spotlight.topHelper.solvedCount > 0
+                            ? `${spotlight.topHelper.solvedCount} ${isEnglish ? "solved" : "solusi"}`
+                            : `${spotlight.topHelper.replyCount} ${isEnglish ? "replies" : "balasan"}`}
+                        </span>
+                      </div>
+
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar author={helperAuthor} size="h-9 w-9" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {helperProfile ? (
+                              <Link
+                                href={helperProfile}
+                                className="truncate font-sans text-sm font-bold text-primary hover:text-accent-cta"
+                              >
+                                {helperAuthor.name}
+                              </Link>
+                            ) : (
+                              <span className="truncate font-sans text-sm font-bold text-primary">
+                                {helperAuthor.name}
+                              </span>
+                            )}
+                            <ProfileIdentityBadges
+                              visualStyle={helperAuthor.visualStyle}
+                              accentColor={helperAuthor.accentColor}
+                              compact
+                            />
+                          </div>
+                          <p className="truncate text-[11px] text-secondary">
+                            {com.roles[helperAuthor.role] || helperAuthor.role}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono tabular-nums text-secondary">
+                          {num(spotlight.topHelper.likesTotal)} {com.sidebarLikesUnit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleViewMemberPosts({
+                              id: helperAuthor.userId || spotlight.topHelper.authorKey,
+                              username: helperAuthor.userId ? "" : spotlight.topHelper.authorKey,
+                              name: helperAuthor.name,
+                            })
+                          }
+                          className="min-h-8 font-semibold text-accent-cta hover:underline"
+                        >
+                          {isEnglish ? "Filter posts" : "Lihat postingan"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </section>
+            )}
 
             <div className="box-border w-full max-w-full min-w-0 space-y-3 rounded-xl border border-default bg-surface p-3.5 shadow-card sm:p-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -2870,7 +3413,7 @@ export default function CommunityHub() {
               )}
 
               {searchMode === "users" && (
-                <div className="min-w-0 pt-1" aria-live="polite">
+                <div className="mt-1 min-w-0 border-t border-default pt-3" aria-live="polite">
                   {userSearchError && (
                     <p className="mb-2.5 break-words rounded-lg border border-amber-500/35 bg-amber-500/15 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                       {userSearchError}
@@ -2878,14 +3421,14 @@ export default function CommunityHub() {
                   )}
 
                   {isSearchingUsers ? (
-                    <div className="flex items-center justify-center gap-2.5 rounded-xl border border-default bg-canvas p-6 text-sm text-secondary">
+                    <div className="flex items-center justify-center gap-2.5 rounded-xl border border-default bg-canvas p-5 text-sm text-secondary">
                       <LoaderCircle className="h-4 w-4 animate-spin text-accent-primary" aria-hidden="true" />
                       <span>{com.searchingUsers}</span>
                     </div>
                   ) : userResults.length > 0 ? (
                     <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
-                        <span className="break-words">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-0.5 text-xs text-secondary">
+                        <span className="break-words font-medium">
                           {query.trim()
                             ? `${com.showingPrefix} ${userResults.length} · “${query.trim()}”`
                             : `${com.searchTabUsers} (${userResults.length})`}
@@ -2893,23 +3436,30 @@ export default function CommunityHub() {
                         <button
                           type="button"
                           onClick={() => setSearchMode("posts")}
-                          className="min-h-9 font-medium text-accent-primary hover:underline"
+                          className={`vt-motion-press inline-flex min-h-11 items-center gap-1 rounded-lg border border-default bg-canvas px-3 py-1.5 text-xs font-semibold text-accent-cta transition-colors hover:border-accent-primary/40 hover:bg-subtle sm:min-h-9 ${focusRing}`}
                         >
-                          {com.backToPosts}
+                          <span>{com.backToPosts}</span>
                         </button>
                       </div>
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {userResults.map((member) => {
                           const count =
                             postCountByAuthor.get(member.id) ||
                             postCountByAuthor.get(member.username) ||
                             postCountByAuthor.get(member.name.toLowerCase()) ||
                             0;
+                          const primaryRig =
+                            member.featuredRig ||
+                            rigByAuthor.get(member.id) ||
+                            rigByAuthor.get(member.username) ||
+                            rigByAuthor.get(member.name.toLowerCase()) ||
+                            "";
                           return (
                             <MemberSearchCard
                               key={member.id}
                               member={member}
                               postCount={count}
+                              primaryRig={primaryRig}
                               onViewPosts={handleViewMemberPosts}
                             />
                           );
@@ -2949,12 +3499,55 @@ export default function CommunityHub() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="break-words text-xs text-secondary sm:text-sm" aria-live="polite">
-                {com.showingPrefix} <span className="font-mono font-semibold tabular-nums text-primary">{visible.length}</span> {com.showingUnit}
-                {authorFilter ? ` · ${authorFilter.name}` : ""}
-                {searchMode === "posts" && query.trim() ? ` · “${query.trim()}”` : ""}
-              </p>
+            {searchMode === "posts" && topTags.length > 0 && (
+              <div
+                aria-label={isEnglish ? "Quick topic tags" : "Tag topik cepat"}
+                className="no-scrollbar flex w-full max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible"
+              >
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-secondary">
+                  <Tag className="h-3 w-3 text-accent-cta" aria-hidden="true" />
+                  <span>{isEnglish ? "Topics:" : "Topik:"}</span>
+                </span>
+                {topTags.slice(0, 6).map(([tagItem, tagCount]) => {
+                  const tagActive = query.trim().toLowerCase() === tagItem.toLowerCase();
+                  return (
+                    <button
+                      key={tagItem}
+                      type="button"
+                      aria-pressed={tagActive}
+                      onClick={() => searchTag(tagItem)}
+                      className={`vt-motion-press inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${focusRing} ${
+                        tagActive
+                          ? "border-accent-primary bg-accent-subtle font-semibold text-accent-cta"
+                          : "border-default bg-surface text-secondary hover:border-accent-primary/40 hover:text-primary"
+                      }`}
+                    >
+                      <span>{tagItem}</span>
+                      <span className="tabular-nums opacity-75">{tagCount}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div id="community-feed-list" ref={feedSectionRef} className="scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="break-words text-xs text-secondary sm:text-sm" aria-live="polite">
+                  {com.showingPrefix} <span className="font-mono font-semibold tabular-nums text-primary">{visible.length}</span> {com.showingUnit}
+                  {authorFilter ? ` · ${authorFilter.name}` : ""}
+                </p>
+                {searchMode === "posts" && query.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label={isEnglish ? `Clear search ${query.trim()}` : `Hapus filter ${query.trim()}`}
+                    className={`vt-motion-press inline-flex min-h-8 items-center gap-1 rounded-full border border-accent-primary/35 bg-accent-subtle px-2.5 py-0.5 font-mono text-[11px] font-semibold text-accent-cta hover:bg-accent-primary/15 ${focusRing}`}
+                  >
+                    <span>{query.trim()}</span>
+                    <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
 
               {hasActiveFilters && (
                 <button
@@ -2969,36 +3562,40 @@ export default function CommunityHub() {
             </div>
 
             {isLoadingPosts ? (
-              <div className="space-y-3 sm:space-y-4" role="status" aria-label="Memuat postingan komunitas">
+              <div
+                className="space-y-3 sm:space-y-4"
+                role="status"
+                aria-label={isEnglish ? "Loading community posts" : "Memuat postingan komunitas"}
+              >
                 {[0, 1, 2].map((skeletonIdx) => (
                   <div
                     key={skeletonIdx}
                     className="space-y-4 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-6"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-subtle" />
+                      <div className="skeleton-metallic h-10 w-10 shrink-0 rounded-full" />
                       <div className="flex-1 space-y-2">
-                        <div className="h-3.5 w-36 animate-pulse rounded bg-subtle" />
-                        <div className="h-3 w-20 animate-pulse rounded bg-subtle" />
+                        <div className="skeleton-metallic h-3.5 w-36" />
+                        <div className="skeleton-metallic h-3 w-20" />
                       </div>
-                      <div className="h-6 w-28 animate-pulse rounded-full bg-subtle" />
+                      <div className="skeleton-metallic h-6 w-28 rounded-full" />
                     </div>
                     <div className="space-y-2">
-                      <div className="h-5 w-3/4 animate-pulse rounded bg-subtle" />
-                      <div className="h-3.5 w-full animate-pulse rounded bg-subtle" />
-                      <div className="h-3.5 w-5/6 animate-pulse rounded bg-subtle" />
+                      <div className="skeleton-metallic h-5 w-3/4" />
+                      <div className="skeleton-metallic h-3.5 w-full" />
+                      <div className="skeleton-metallic h-3.5 w-5/6" />
                     </div>
-                    <div className="aspect-video w-full animate-pulse rounded-xl bg-subtle" />
+                    <div className="skeleton-metallic aspect-video w-full rounded-xl" />
                     <div className="flex items-center gap-3 border-t border-default pt-3">
-                      <div className="h-8 w-16 animate-pulse rounded-lg bg-subtle" />
-                      <div className="h-8 w-24 animate-pulse rounded-lg bg-subtle" />
-                      <div className="ml-auto h-8 w-20 animate-pulse rounded-lg bg-subtle" />
+                      <div className="skeleton-metallic h-8 w-16 rounded-lg" />
+                      <div className="skeleton-metallic h-8 w-24 rounded-lg" />
+                      <div className="skeleton-metallic ml-auto h-8 w-20 rounded-lg" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : paginatedPosts.length ? (
-              <RevealOnScroll className="min-w-0 space-y-3 sm:space-y-4">
+              <RevealOnScroll className="min-w-0 space-y-4 sm:space-y-5">
                 {paginatedPosts.map((p) => {
                   const fmt = resolveCommunityPostFormat(p);
                   const isSolved = fmt === "help" && Boolean(threadSignalsMap[p.id]?.helpfulAnswerId);
@@ -3014,6 +3611,8 @@ export default function CommunityHub() {
                       bookmarked={bookmarkedIds.has(p.id)}
                       onBookmark={handleToggleBookmark}
                       isSolved={isSolved}
+                      reactions={postReactionsMap[p.id] || EMPTY_POST_REACTIONS}
+                      onReact={handleTogglePostReaction}
                     />
                   );
                 })}
@@ -3036,10 +3635,28 @@ export default function CommunityHub() {
                 )}
               </RevealOnScroll>
             ) : (
-              <div className="rounded-xl border border-dashed border-default bg-surface p-6 text-center sm:p-10">
-                <p className="font-medium text-primary">{com.emptyTitle}</p>
-                <p className="mt-1 text-sm text-secondary">{com.emptyDesc}</p>
-                <button type="button" onClick={clearFilters} className={`mt-4 min-h-11 rounded-lg border border-default bg-subtle px-4 py-2 text-sm text-primary hover:border-accent-primary/40 hover:text-accent-hover ${focusRing}`}>{com.resetFilterBtn}</button>
+              <div className="rounded-2xl border border-default bg-surface p-6 text-center shadow-card sm:p-10">
+                <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-default bg-canvas text-accent-cta">
+                  <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <p className="mt-4 font-sans text-lg font-bold tracking-tight text-primary sm:text-xl">
+                  {com.emptyTitle}
+                </p>
+                <p className="mx-auto mt-1.5 max-w-[52ch] text-sm leading-relaxed text-secondary">
+                  {searchMode === "posts" && query.trim()
+                    ? isEnglish
+                      ? `No discussions matched "${query.trim()}" with the active filters.`
+                      : `Belum ada diskusi yang cocok dengan “${query.trim()}” pada filter aktif.`
+                    : com.emptyDesc}
+                </p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className={`vt-motion-press vt-btn-tactile mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-sm font-semibold text-white hover:bg-accent-cta-hover ${focusRing}`}
+                >
+                  <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{com.resetFilterBtn}</span>
+                </button>
               </div>
             )}
           </div>

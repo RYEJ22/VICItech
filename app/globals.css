@@ -623,6 +623,15 @@ select,
   transform: scale(0.96);
 }
 
+.vt-media-zoom {
+  transition: transform 280ms var(--ease-smooth);
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .vt-media-zoom {
+    transform: scale(1.03);
+  }
+}
+
 .vt-backdrop-enter {
   animation: vt-backdrop-fade 200ms ease-out both;
 }
@@ -940,6 +949,8 @@ select,
   .vt-icon-nudge,
   .group:hover .vt-icon-nudge,
   .group:focus-visible .vt-icon-nudge,
+  .vt-media-zoom,
+  .group:hover .vt-media-zoom,
   .vt-card-lift:hover {
     transform: none;
   }
@@ -1083,6 +1094,30 @@ html[data-reduced-motion='true'] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+html[data-reduced-motion='true'] .vt-card-lift:hover,
+html[data-reduced-motion='true'] .vt-card-lift:active,
+html[data-reduced-motion='true'] .vt-card-hover:hover,
+html[data-reduced-motion='true'] .card-unibody-hover:hover,
+html[data-reduced-motion='true'] .vt-btn-tactile:hover,
+html[data-reduced-motion='true'] .vt-btn-tactile:active,
+html[data-reduced-motion='true'] .vt-btn-primary:hover,
+html[data-reduced-motion='true'] .vt-btn-primary:active,
+html[data-reduced-motion='true'] .btn-signal:hover,
+html[data-reduced-motion='true'] .btn-signal:active,
+html[data-reduced-motion='true'] .vt-motion-press:active,
+html[data-reduced-motion='true'] .vt-media-zoom,
+html[data-reduced-motion='true'] .group:hover .vt-media-zoom,
+html[data-reduced-motion='true'] .vt-icon-nudge,
+html[data-reduced-motion='true'] .group:hover .vt-icon-nudge {
+  transform: none !important;
+}
+
+html[data-reduced-motion='true'] .skeleton-metallic,
+html[data-reduced-motion='true'] .animate-pulse,
+html[data-reduced-motion='true'] .vt-pixel-led-pulse {
+  animation: none !important;
 }
 
 /* ───────────────────────────── Dark Mode · Obsidian Ruby Pixel UI (Design System v2.1) ─────────────────────────────

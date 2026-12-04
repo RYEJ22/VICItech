@@ -17,13 +17,16 @@ import {
   Flag,
   Gamepad2,
   Gauge,
+  Image as ImageIcon,
   LoaderCircle,
   MessageSquare,
+  MoreHorizontal,
   Send,
   Share2,
   ShoppingBag,
   Sliders,
   Smile,
+  Sparkles,
   Store,
   ThumbsUp,
   User,
@@ -65,15 +68,22 @@ import type {
   CommunityRelatedMarketItem,
 } from '@/lib/community/community-posts';
 import {
+  COMMUNITY_POST_REACTIONS,
+  COMMUNITY_POST_REACTIONS_STORAGE_KEY,
+  COMMUNITY_POST_REACTIONS_UPDATED_EVENT,
   COMMUNITY_THREAD_SIGNALS_STORAGE_KEY,
   COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT,
   encodeReplyCommentContent,
+  getPostReactions,
   getPostThreadSignals,
   loadSamplePostReplies,
   parseReplyCommentMeta,
   saveSamplePostReply,
   toggleCommentHelpfulVote,
   toggleHelpfulAnswerMark,
+  togglePostReaction,
+  type CommunityPostReactionId,
+  type CommunityPostReactionState,
   type CommunityThreadPostSignals,
 } from '@/lib/community/community-thread-state';
 import {
@@ -160,18 +170,41 @@ export function CommunityPostDetailView({
   const [threadSignals, setThreadSignals] = useState<CommunityThreadPostSignals>(() =>
     getPostThreadSignals(post.id),
   );
+  const [postReactions, setPostReactions] = useState<CommunityPostReactionState>(() =>
+    getPostReactions(post.id),
+  );
   const [selectedGif, setSelectedGif] = useState<{
     readonly url: string;
     readonly title: string;
   } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
 
   const replyInputRef = useRef<HTMLInputElement | null>(null);
   const emojiTriggerRef = useRef<HTMLButtonElement | null>(null);
   const gifTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const replySelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const handleOutside = (event: MouseEvent) => {
+      if (menuRef.current && event.target instanceof Node && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [menuOpen]);
 
   // Sync bookmark state from viewer-local storage after hydration
   useEffect(() => {
@@ -191,12 +224,16 @@ export function CommunityPostDetailView({
     };
   }, [post.id]);
 
-  // Sync helpful-answer signals & local sample replies after hydration
+  // Sync helpful-answer signals, post reactions & local sample replies after hydration
   useEffect(() => {
     const syncSignals = () => {
       setThreadSignals(getPostThreadSignals(post.id));
     };
+    const syncReactions = () => {
+      setPostReactions(getPostReactions(post.id));
+    };
     syncSignals();
+    syncReactions();
 
     if (!COMMUNITY_UUID_RE.test(post.id)) {
       const savedSampleReplies = loadSamplePostReplies(post.id);
@@ -217,17 +254,32 @@ export function CommunityPostDetailView({
         }
       }
     };
+    const handleReactionsUpdated = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail && typeof event.detail === 'object') {
+        const detail = event.detail as Record<string, unknown>;
+        if (detail.postId === post.id) {
+          syncReactions();
+        }
+      }
+    };
     const handleStorage = (event: StorageEvent) => {
       if (event.key === COMMUNITY_THREAD_SIGNALS_STORAGE_KEY) syncSignals();
+      if (event.key === COMMUNITY_POST_REACTIONS_STORAGE_KEY) syncReactions();
     };
 
     window.addEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, handleSignalsUpdated);
+    window.addEventListener(COMMUNITY_POST_REACTIONS_UPDATED_EVENT, handleReactionsUpdated);
     window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, handleSignalsUpdated);
+      window.removeEventListener(COMMUNITY_POST_REACTIONS_UPDATED_EVENT, handleReactionsUpdated);
       window.removeEventListener('storage', handleStorage);
     };
   }, [initialData.comments, post.id]);
+
+  const handleToggleReaction = (reactionId: CommunityPostReactionId): void => {
+    setPostReactions(togglePostReaction(post.id, reactionId));
+  };
 
   // Keep viewer session & author's live visual customization synchronized
   useEffect(() => {
@@ -441,11 +493,26 @@ export function CommunityPostDetailView({
       snippet: bodyText.slice(0, 72),
     });
     if (typeof window !== 'undefined') {
+      const reduced =
+        document.documentElement.dataset.reducedMotion === 'true' ||
+        Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
       window.requestAnimationFrame(() => {
-        replyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        replyInputRef.current?.scrollIntoView({
+          behavior: reduced ? 'auto' : 'smooth',
+          block: 'center',
+        });
         replyInputRef.current?.focus();
       });
     }
+  };
+
+  const handleJumpToReplies = (): void => {
+    if (typeof window === 'undefined') return;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const target = document.getElementById('post-comments');
+    target?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   };
 
   const handleSubmitReply = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -676,11 +743,11 @@ export function CommunityPostDetailView({
 
   return (
     <div
-      className={`min-h-[75vh] overflow-x-clip bg-canvas pb-24 pt-4 text-primary sm:pb-16 sm:pt-8 ${
+      className={`min-h-[75vh] overflow-x-clip bg-canvas pb-24 pt-4 text-primary sm:pb-24 sm:pt-8 ${
         communityStyles.communityShell ?? ''
       }`}
     >
-      <div className="mx-auto w-full max-w-shell px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Back Navigation Bar */}
         <nav
           aria-label={isEnglish ? 'Community navigation' : 'Navigasi komunitas'}
@@ -695,6 +762,15 @@ export function CommunityPostDetailView({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleJumpToReplies}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary shadow-sm hover:border-accent-primary/45 hover:bg-subtle ${focusRing}`}
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+              <span>{isEnglish ? 'Replies' : 'Komentar'}</span>
+              <span className="font-mono tabular-nums text-secondary">{comments.length}</span>
+            </button>
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${formatMeta.badgeClass}`}
             >
@@ -722,12 +798,12 @@ export function CommunityPostDetailView({
         <div className="grid w-full max-w-full min-w-0 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left / Main Post Detail Card + Comments */}
           <div className="min-w-0 space-y-5 lg:col-span-8">
-            <article className="box-border w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-default bg-surface shadow-sm">
+            <article className="box-border w-full max-w-full min-w-0 overflow-visible rounded-2xl border border-default bg-surface shadow-sm">
               {/* Author Custom Accent Top Rail */}
               <div
                 aria-hidden="true"
                 style={{ backgroundColor: authorAccent }}
-                className="h-1.5 w-full"
+                className="h-1.5 w-full rounded-t-2xl"
               />
 
               <div className="space-y-5 p-4 sm:p-6">
@@ -856,7 +932,7 @@ export function CommunityPostDetailView({
                   <h1 className="font-sans text-xl font-bold leading-snug tracking-tight text-primary [text-wrap:balance] sm:text-3xl">
                     {post.title}
                   </h1>
-                  <div className="max-w-[72ch] whitespace-pre-line break-words text-sm leading-relaxed text-secondary sm:text-base">
+                  <div className="max-w-[68ch] whitespace-pre-line break-words text-sm leading-7 text-secondary sm:text-base">
                     {renderRichBody(post.body)}
                   </div>
                 </div>
@@ -904,11 +980,14 @@ export function CommunityPostDetailView({
                   (mediaUnavailable || post.mediaUrls.length === 0 ? (
                     <div
                       role="status"
-                      className="grid aspect-video place-items-center rounded-xl border border-dashed border-default bg-canvas px-4 text-center text-xs text-secondary"
+                      className="vt-grid-bg flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-default bg-canvas px-4 text-center text-xs text-secondary"
                     >
-                      {isEnglish
-                        ? 'Media unavailable. Post text remains readable.'
-                        : 'Media tidak tersedia. Isi postingan tetap dapat dibaca.'}
+                      <ImageIcon className="h-8 w-8 text-secondary/80" strokeWidth={1.5} aria-hidden="true" />
+                      <span>
+                        {isEnglish
+                          ? 'Media unavailable. Post text remains readable.'
+                          : 'Media tidak tersedia. Isi postingan tetap dapat dibaca.'}
+                      </span>
                     </div>
                   ) : isVideoPost ? (
                     <div className="aspect-video w-full overflow-hidden rounded-xl border border-default bg-black">
@@ -930,7 +1009,7 @@ export function CommunityPostDetailView({
                           ? `Zoom image for ${post.title}`
                           : `Perbesar gambar dari ${post.title}`
                       }
-                      className={`block aspect-video w-full overflow-hidden rounded-xl border border-default bg-canvas ${focusRing}`}
+                      className={`group block aspect-video w-full overflow-hidden rounded-xl border border-default bg-canvas ${focusRing}`}
                     >
                       <img
                         src={post.mediaUrls[0]}
@@ -939,7 +1018,7 @@ export function CommunityPostDetailView({
                         height={540}
                         decoding="async"
                         onError={() => setMediaUnavailable(true)}
-                        className="h-full w-full object-contain transition hover:opacity-95"
+                        className="vt-media-zoom h-full w-full object-cover transition-opacity hover:opacity-95"
                       />
                     </button>
                   ) : (
@@ -954,17 +1033,17 @@ export function CommunityPostDetailView({
                               ? `Zoom image ${idx + 1} for ${post.title}`
                               : `Perbesar gambar ${idx + 1} dari ${post.title}`
                           }
-                          className={`overflow-hidden rounded-xl border border-default bg-canvas ${focusRing}`}
+                          className={`group overflow-hidden rounded-xl border border-default bg-canvas ${focusRing}`}
                         >
                           <img
                             src={url}
                             alt={`${post.title} (${idx + 1})`}
                             width={600}
-                            height={360}
+                            height={338}
                             loading="lazy"
                             decoding="async"
                             onError={() => setMediaUnavailable(true)}
-                            className="aspect-video w-full object-cover transition hover:opacity-95"
+                            className="vt-media-zoom aspect-video w-full object-cover transition-opacity hover:opacity-95"
                           />
                         </button>
                       ))}
@@ -1045,89 +1124,156 @@ export function CommunityPostDetailView({
                   </section>
                 )}
 
-                {/* Interaction Action Footer (Like / Bookmark / Share / Report) */}
-                <div className="flex flex-wrap items-center gap-1.5 border-t border-default pt-4">
-                  <button
-                    type="button"
-                    aria-pressed={liked}
-                    onClick={() => void handleToggleLike()}
-                    className={`${actionBtnClass} ${
-                      liked
-                        ? 'bg-accent-subtle text-accent-hover'
-                        : 'text-secondary hover:bg-subtle hover:text-primary'
-                    }`}
+                {/* Cohesive Reactions & Interaction Footer */}
+                <div className="space-y-2.5 border-t border-default pt-3.5">
+                  <div
+                    aria-label={isEnglish ? 'Quick build reactions' : 'Reaksi cepat'}
+                    className="flex flex-wrap items-center gap-2"
                   >
-                    <ThumbsUp
-                      className="h-4 w-4"
-                      fill={liked ? 'currentColor' : 'none'}
-                      aria-hidden="true"
-                    />
-                    <span className="font-mono tabular-nums">{likesCount}</span>
-                    <span className="hidden sm:inline">
-                      {isEnglish ? 'Like' : 'Suka'}
-                    </span>
-                  </button>
+                    {COMMUNITY_POST_REACTIONS.map((reaction) => {
+                      const count = postReactions.counts[reaction.id] ?? 0;
+                      const active = postReactions.viewerReactions.includes(reaction.id);
+                      return (
+                        <button
+                          key={reaction.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleToggleReaction(reaction.id)}
+                          className={`vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-9 ${focusRing} ${
+                            active
+                              ? 'border-accent-primary/40 bg-accent-subtle font-semibold text-accent-cta'
+                              : 'border-default bg-canvas text-secondary hover:border-strong hover:text-primary'
+                          }`}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{isEnglish ? reaction.enLabel : reaction.idLabel}</span>
+                          {count > 0 && (
+                            <span className="font-mono text-[11px] tabular-nums opacity-85">
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                  <a
-                    href="#post-comments"
-                    className={`${actionBtnClass} text-secondary hover:bg-subtle hover:text-primary`}
-                  >
-                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
-                    <span className="font-mono tabular-nums">{comments.length}</span>
-                    <span>{isEnglish ? 'Comments' : 'Komentar'}</span>
-                  </a>
-
-                  <button
-                    type="button"
-                    aria-pressed={bookmarked}
-                    onClick={handleToggleBookmark}
-                    className={`${actionBtnClass} ${
-                      bookmarked
-                        ? 'bg-accent-subtle text-accent-hover'
-                        : 'text-secondary hover:bg-subtle hover:text-primary'
-                    }`}
-                  >
-                    <Bookmark
-                      className="h-4 w-4"
-                      fill={bookmarked ? 'currentColor' : 'none'}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {bookmarked
-                        ? isEnglish
-                          ? 'Saved'
-                          : 'Tersimpan'
-                        : isEnglish
-                          ? 'Bookmark'
-                          : 'Simpan'}
-                    </span>
-                  </button>
-
-                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => void handleShare()}
-                      className={`${actionBtnClass} text-secondary hover:bg-subtle hover:text-primary`}
-                    >
-                      <Share2 className="h-4 w-4" aria-hidden="true" />
-                      <span>{isEnglish ? 'Share' : 'Bagikan'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-expanded={reportOpen}
-                      onClick={() => setReportOpen((v) => !v)}
+                      aria-pressed={liked}
+                      onClick={() => void handleToggleLike()}
                       className={`${actionBtnClass} ${
-                        reportOpen
-                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                          : 'text-secondary hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300'
+                        liked
+                          ? 'bg-accent-subtle text-accent-hover'
+                          : 'text-secondary hover:bg-subtle hover:text-primary'
                       }`}
                     >
-                      <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ThumbsUp
+                        className="h-4 w-4"
+                        fill={liked ? 'currentColor' : 'none'}
+                        aria-hidden="true"
+                      />
+                      <span className="font-mono tabular-nums">{likesCount}</span>
                       <span className="hidden sm:inline">
-                        {isEnglish ? 'Report' : 'Laporkan'}
+                        {isEnglish ? 'Like' : 'Suka'}
                       </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleJumpToReplies();
+                        window.requestAnimationFrame(() => replyInputRef.current?.focus());
+                      }}
+                      className={`${actionBtnClass} text-secondary hover:bg-subtle hover:text-primary`}
+                    >
+                      <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                      <span className="font-mono tabular-nums">{comments.length}</span>
+                      <span>{isEnglish ? 'Reply' : 'Balas'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-pressed={bookmarked}
+                      onClick={handleToggleBookmark}
+                      className={`${actionBtnClass} ${
+                        bookmarked
+                          ? 'bg-accent-subtle text-accent-hover'
+                          : 'text-secondary hover:bg-subtle hover:text-primary'
+                      }`}
+                    >
+                      <Bookmark
+                        className="h-4 w-4"
+                        fill={bookmarked ? 'currentColor' : 'none'}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {bookmarked
+                          ? isEnglish
+                            ? 'Saved'
+                            : 'Tersimpan'
+                          : isEnglish
+                            ? 'Save'
+                            : 'Simpan'}
+                      </span>
+                    </button>
+
+                    <div className="ml-auto flex items-center gap-1.5">
+                      {canLoadInToolkit && (
+                        <Link
+                          href={toolkitHref}
+                          className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-subtle px-3 py-1.5 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 sm:min-h-10 ${focusRing}`}
+                        >
+                          <Sliders className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{isEnglish ? 'Test in Toolkit' : 'Uji di Toolkit'}</span>
+                        </Link>
+                      )}
+
+                      <div ref={menuRef} className="relative">
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          aria-label={isEnglish ? 'More post actions' : 'Opsi postingan lainnya'}
+                          onClick={() => setMenuOpen((v) => !v)}
+                          className={`vt-motion-press inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-default bg-canvas text-secondary transition-colors hover:border-strong hover:text-primary sm:min-h-10 sm:min-w-10 ${focusRing}`}
+                        >
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                        </button>
+
+                        {menuOpen && (
+                          <div
+                            role="menu"
+                            className="vt-panel-enter absolute bottom-full right-0 z-30 mb-1.5 min-w-[11.5rem] rounded-xl border border-default bg-surface p-1.5 shadow-floating"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                void handleShare();
+                                setMenuOpen(false);
+                              }}
+                              className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-primary hover:bg-subtle ${focusRing}`}
+                            >
+                              <Share2 className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                              <span>{isEnglish ? 'Copy Link' : 'Salin Tautan'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setReportOpen((v) => !v);
+                                setMenuOpen(false);
+                              }}
+                              className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-500/15 dark:text-rose-300 ${focusRing}`}
+                            >
+                              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{isEnglish ? 'Report' : 'Laporkan'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -1137,19 +1283,20 @@ export function CommunityPostDetailView({
                       {isEnglish ? 'Report reason:' : 'Alasan laporan:'}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {['Spam / Penipuan', 'Data Pribadi (UU PDP)', 'Konten Tidak Pantas'].map(
-                        (reason) => (
-                          <button
-                            key={reason}
-                            type="button"
-                            disabled={reportSubmitting}
-                            onClick={() => void handleReportPost(reason)}
-                            className="min-h-10 rounded-full border border-rose-500/35 bg-surface px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
-                          >
-                            {reason}
-                          </button>
-                        ),
-                      )}
+                      {(isEnglish
+                        ? ['Spam / Scam', 'Personal Data (UU PDP)', 'Inappropriate Content']
+                        : ['Spam / Penipuan', 'Data Pribadi (UU PDP)', 'Konten Tidak Pantas']
+                      ).map((reason) => (
+                        <button
+                          key={reason}
+                          type="button"
+                          disabled={reportSubmitting}
+                          onClick={() => void handleReportPost(reason)}
+                          className="min-h-10 rounded-full border border-rose-500/35 bg-surface px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
+                        >
+                          {reason}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1252,6 +1399,11 @@ export function CommunityPostDetailView({
                       return (
                         <div
                           id={`comment-${item.id}`}
+                          style={
+                            !isHelpfulAnswer && item.author.accentColor
+                              ? { borderLeftWidth: '3px', borderLeftColor: item.author.accentColor }
+                              : undefined
+                          }
                           className={`flex min-w-0 gap-3 rounded-xl border p-3 transition-colors ${
                             isHelpfulAnswer
                               ? 'border-emerald-500/45 bg-emerald-500/10'
@@ -1552,7 +1704,21 @@ export function CommunityPostDetailView({
                     syncSelection(e.currentTarget);
                   }}
                   placeholder={
-                    isEnglish ? 'Write a reply to this post…' : 'Tulis komentar atau balasan…'
+                    postFormat === 'build'
+                      ? isEnglish
+                        ? 'Comment on airflow, GPU headroom, or part alternatives…'
+                        : 'Komentari airflow, headroom GPU, atau opsi part lain…'
+                      : postFormat === 'help'
+                        ? isEnglish
+                          ? 'Share a diagnostic check, PSU advice, or step-by-step fix…'
+                          : 'Bagikan saran pengecekan, PSU, atau langkah perbaikan…'
+                        : postFormat === 'review'
+                          ? isEnglish
+                            ? 'Ask about battery endurance, thermals, or QC condition…'
+                            : 'Tanyakan daya tahan baterai, suhu kerja, atau kondisi QC…'
+                          : isEnglish
+                            ? 'Share your perspective or hardware experience…'
+                            : 'Bagikan pengalaman atau saran hardware Anda…'
                   }
                   className={`vt-form-control min-h-11 min-w-0 flex-1 rounded-lg border border-default bg-canvas px-3 py-2 text-sm text-primary placeholder:text-secondary ${focusRing}`}
                 />

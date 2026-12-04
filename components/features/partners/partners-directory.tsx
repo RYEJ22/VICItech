@@ -49,7 +49,7 @@ interface PartnersDirectoryProps {
 }
 
 const focusRing =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
+  'vt-motion-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
 
 function getPartnerMapsUrl(partner: PartnerRow): string | null {
   const raw = typeof partner.gmaps_url === 'string' ? partner.gmaps_url.trim() : '';
@@ -526,21 +526,28 @@ export function PartnersDirectory({
           {filteredPartners.length === 0 ? (
             <section
               aria-live="polite"
-              className="rounded-xl border border-default bg-surface p-8 text-center shadow-sm"
+              className="rounded-xl border border-default bg-surface p-6 text-center shadow-card sm:p-10"
             >
-              <p className="font-sans text-xl font-semibold text-primary">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-default bg-canvas text-accent-cta">
+                <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              </div>
+              <p className="mt-4 font-sans text-xl font-bold tracking-tight text-primary">
                 {isEnglish ? 'No matching partners found' : 'Mitra tidak ditemukan'}
               </p>
-              <p className="mx-auto mt-2 max-w-[65ch] text-sm text-secondary">
-                {isEnglish
-                  ? 'No partners match your search keyword, service type, or selected city. Reset filters to view the full ViciTech partner directory.'
-                  : 'Tidak ada mitra yang cocok dengan kata kunci, tipe layanan, atau kota yang dipilih. Atur ulang filter untuk menampilkan seluruh direktori mitra ViciTech.'}
+              <p className="mx-auto mt-2 max-w-[65ch] text-sm leading-relaxed text-secondary">
+                {debouncedQuery.trim()
+                  ? isEnglish
+                    ? `No partner matched "${debouncedQuery.trim()}" for the active service or city filter.`
+                    : `Tidak ada mitra yang cocok dengan “${debouncedQuery.trim()}” pada filter layanan atau kota aktif.`
+                  : isEnglish
+                    ? 'No partners match your selected service type or city. Reset filters to view the full ViciTech partner directory.'
+                    : 'Tidak ada mitra yang cocok dengan tipe layanan atau kota yang dipilih. Atur ulang filter untuk menampilkan seluruh direktori mitra ViciTech.'}
               </p>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className={`mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-cta-hover ${focusRing}`}
+                  className={`vt-btn-tactile mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-cta-hover ${focusRing}`}
                 >
                   <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>{isEnglish ? 'Reset Filters' : 'Reset Filter'}</span>
