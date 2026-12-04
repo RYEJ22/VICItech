@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Flag,
   Gamepad2,
+  Gauge,
   LoaderCircle,
   MessageSquare,
   Send,
@@ -63,6 +64,11 @@ import {
 } from '@/lib/profile/profile-customization';
 import { resolveProfileVisualStyleFromRow } from '@/lib/profile/profile-visual-style-service';
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from '@/lib/supabase/client';
+import {
+  buildBottleneckUrlFromSpecs,
+  buildToolkitUrlFromPost,
+  hasLoadableToolkitSpecs,
+} from '@/lib/toolkit/build-handoff';
 import { sanitizeUserText } from '@/lib/validation/sanitize-text';
 
 const MediaLightbox = dynamic(
@@ -523,6 +529,9 @@ export function CommunityPostDetailView({
     (post.mediaUrls.length === 1 && /\.(mp4|webm)(\?|$)/i.test(post.mediaUrls[0] ?? ''));
   const showLinkedHardwareTools =
     post.specs.length > 0 || post.cost !== null || post.cat === 'hardware' || post.cat === 'qa' || post.cat === 'guide';
+  const canLoadInToolkit = hasLoadableToolkitSpecs(post.specs);
+  const toolkitHref = canLoadInToolkit ? buildToolkitUrlFromPost(post) : '/builder';
+  const bottleneckHref = buildBottleneckUrlFromSpecs(post.specs);
 
   const actionBtnClass = `vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${focusRing}`;
 
@@ -865,6 +874,22 @@ export function CommunityPostDetailView({
                         </div>
                       ))}
                     </dl>
+                    {canLoadInToolkit && (
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-default bg-surface/70 px-4 py-3">
+                        <p className="text-xs text-secondary">
+                          {isEnglish
+                            ? 'Want to tweak parts or check live wattage & pricing?'
+                            : 'Ingin ubah komponen atau cek estimasi daya & harga terbaru?'}
+                        </p>
+                        <Link
+                          href={toolkitHref}
+                          className={`vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover sm:text-sm ${focusRing}`}
+                        >
+                          <Sliders className="h-4 w-4" aria-hidden="true" />
+                          <span>{isEnglish ? 'Load in Toolkit' : 'Uji di Toolkit'}</span>
+                        </Link>
+                      </div>
+                    )}
                   </section>
                 )}
 
@@ -1259,15 +1284,46 @@ export function CommunityPostDetailView({
                 </div>
                 <div className="space-y-2">
                   <Link
-                    href="/builder"
-                    className={`vt-btn-tactile flex min-h-11 items-center justify-between gap-2 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                    href={toolkitHref}
+                    className={`vt-btn-tactile flex min-h-11 items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold ${focusRing} ${
+                      canLoadInToolkit
+                        ? 'border-accent-primary/40 bg-accent-subtle text-primary hover:bg-accent-primary/15'
+                        : 'border-default bg-canvas text-primary hover:bg-subtle'
+                    }`}
                   >
-                    <span className="inline-flex items-center gap-2">
-                      <Sliders className="h-4 w-4 text-accent-cta" aria-hidden="true" />
-                      <span>{isEnglish ? 'Open Preset Builder' : 'Buka Preset Builder'}</span>
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <Sliders className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+                      <span className="truncate">
+                        {canLoadInToolkit
+                          ? isEnglish
+                            ? 'Load Build in Toolkit'
+                            : 'Uji Rakitan di Toolkit'
+                          : isEnglish
+                            ? 'Open Preset Builder'
+                            : 'Buka Preset Builder'}
+                      </span>
                     </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                    <span className="inline-flex shrink-0 items-center gap-1.5">
+                      {canLoadInToolkit && (
+                        <span className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent-cta">
+                          {post.specs.length} spec
+                        </span>
+                      )}
+                      <ArrowUpRight className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                    </span>
                   </Link>
+                  {bottleneckHref && (
+                    <Link
+                      href={bottleneckHref}
+                      className={`vt-btn-tactile flex min-h-11 items-center justify-between gap-2 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Gauge className="h-4 w-4 text-accent-cta" aria-hidden="true" />
+                        <span>{isEnglish ? 'Check Bottleneck' : 'Cek Bottleneck'}</span>
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                    </Link>
+                  )}
                   <Link
                     href="/market"
                     className={`vt-btn-tactile flex min-h-11 items-center justify-between gap-2 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}

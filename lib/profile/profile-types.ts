@@ -99,6 +99,7 @@ export interface ProfileSavedPreset {
   readonly qty: number;
   readonly unitTotal: number;
   readonly partsCount: number;
+  readonly parts?: unknown;
   readonly createdAt: string;
 }
 

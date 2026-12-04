@@ -58,7 +58,32 @@ import type {
 import { CancelOrderModal } from './cancel-order-modal';
 import { ProfileCustomizationTab } from './profile-customization-tab';
 import { ProfileHeaderCard } from './profile-header-card';
+import { savePendingBuilderConfig } from '@/components/vicitech/StandaloneModuleHost';
+import {
+  buildToolkitUrlFromPresetId,
+  TOOLKIT_COMMUNITY_POST_PUBLISHED_EVENT,
+} from '@/lib/toolkit/build-handoff';
 import styles from './profile-hub.module.css';
+
+function summarizePresetPartsPreview(rawParts: unknown): string {
+  if (Array.isArray(rawParts)) {
+    return rawParts
+      .filter((entry): entry is unknown[] => Array.isArray(entry) && entry.length >= 2)
+      .slice(0, 3)
+      .map((entry) => String(entry[1] ?? '').trim())
+      .filter(Boolean)
+      .join(' · ');
+  }
+  if (rawParts && typeof rawParts === 'object') {
+    return Object.values(rawParts)
+      .filter((val): val is string | number => typeof val === 'string' || typeof val === 'number')
+      .slice(0, 3)
+      .map((val) => String(val).trim())
+      .filter(Boolean)
+      .join(' · ');
+  }
+  return '';
+}
 
 interface AuthSnapshotUser {
   readonly id: string;
@@ -326,11 +351,17 @@ export function ProfileAccountHub({
 
   useEffect(() => {
     if (mode !== 'self' || !activeUser?.id || typeof window === 'undefined') return undefined;
-    const handleOrderCreated = (): void => {
+    const handleWorkspaceRefresh = (): void => {
       void loadAll({ silent: true });
     };
-    window.addEventListener('vicitech:order_created', handleOrderCreated);
-    return () => window.removeEventListener('vicitech:order_created', handleOrderCreated);
+    window.addEventListener('vicitech:order_created', handleWorkspaceRefresh);
+    window.addEventListener('vicitech:preset_saved', handleWorkspaceRefresh);
+    window.addEventListener(TOOLKIT_COMMUNITY_POST_PUBLISHED_EVENT, handleWorkspaceRefresh);
+    return () => {
+      window.removeEventListener('vicitech:order_created', handleWorkspaceRefresh);
+      window.removeEventListener('vicitech:preset_saved', handleWorkspaceRefresh);
+      window.removeEventListener(TOOLKIT_COMMUNITY_POST_PUBLISHED_EVENT, handleWorkspaceRefresh);
+    };
   }, [activeUser?.id, loadAll, mode]);
 
   useEffect(() => {
@@ -775,7 +806,15 @@ export function ProfileAccountHub({
                 <div className="flex items-center justify-between gap-2 border-b border-default pb-3">
                   <h2 className="tracking-tight flex items-center gap-2 font-sans text-lg font-bold text-primary">
                     <Sliders className="h-5 w-5 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{isOwner ? 'Preset & Rakitan Tersimpan' : 'Showcase Rakitan Publik'}</span>
+                    <span>
+                      {isOwner
+                        ? isEnglish
+                          ? `Saved Presets (${workspace.presets.length})`
+                          : `Preset & Rakitan Tersimpan (${workspace.presets.length})`
+                        : isEnglish
+                          ? 'Public Build Showcases'
+                          : 'Showcase Rakitan Publik'}
+                    </span>
                   </h2>
                   <Link
                     href="/builder"
@@ -787,36 +826,45 @@ export function ProfileAccountHub({
 
                 {isOwner && workspace.presets.length > 0 ? (
                   <ul className="mt-3 space-y-2.5">
-                    {workspace.presets.map((preset) => (
-                      <li
-                        key={preset.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-canvas p-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-primary">{preset.name}</p>
-                          <p className="mt-0.5 font-mono text-xs text-secondary">
-                            {preset.role.toUpperCase()} · {preset.partsCount} komponen · {preset.qty} unit ·{' '}
-                            {formatProfileIdr(preset.unitTotal)}
-                          </p>
-                        </div>
-                        {onReconfigurePreset ? (
-                          <button
-                            type="button"
-                            onClick={() => onReconfigurePreset(preset)}
-                            className={`vt-btn-tactile min-h-11 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
-                          >
-                            Buka di Builder
-                          </button>
-                        ) : (
-                          <Link
-                            href="/builder"
-                            className={`vt-btn-tactile inline-flex min-h-11 items-center rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
-                          >
-                            Buka di Builder
-                          </Link>
-                        )}
-                      </li>
-                    ))}
+                    {workspace.presets.map((preset) => {
+                      const partsPreview = summarizePresetPartsPreview(preset.parts);
+                      return (
+                        <li
+                          key={preset.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-canvas p-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-primary">{preset.name}</p>
+                            <p className="mt-0.5 font-mono text-xs tabular-nums text-secondary">
+                              {preset.role.toUpperCase()} · {preset.partsCount}{' '}
+                              {isEnglish ? 'parts' : 'komponen'} · {preset.qty} unit ·{' '}
+                              {formatProfileIdr(preset.unitTotal)}
+                            </p>
+                            {partsPreview && (
+                              <p className="mt-1 truncate text-[11px] text-secondary">{partsPreview}</p>
+                            )}
+                          </div>
+                          {onReconfigurePreset ? (
+                            <button
+                              type="button"
+                              onClick={() => onReconfigurePreset(preset)}
+                              className={`vt-btn-tactile min-h-11 shrink-0 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                            >
+                              {isEnglish ? 'Load in Toolkit' : 'Muat di Toolkit'}
+                            </button>
+                          ) : (
+                            <Link
+                              href={buildToolkitUrlFromPresetId(preset.id)}
+                              onClick={() => savePendingBuilderConfig({ preset })}
+                              className={`vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:border-accent-primary/40 hover:bg-subtle ${focusRing}`}
+                            >
+                              <span>{isEnglish ? 'Load in Toolkit' : 'Muat di Toolkit'}</span>
+                              <ArrowUpRight className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : workspace.sharedBuilds.length > 0 ? (
                   <ul className="mt-3 divide-y divide-default">

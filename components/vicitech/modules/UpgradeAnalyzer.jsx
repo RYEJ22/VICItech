@@ -4,16 +4,20 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  ArrowUpRight,
+  Bookmark,
   Bot,
   CheckCircle2,
   CircuitBoard,
   Gauge,
   HardDrive,
   Laptop,
+  LoaderCircle,
   MapPin,
   MemoryStick,
   Monitor,
   Search,
+  Share2,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
@@ -28,6 +32,9 @@ import {
   MANUAL_USE_CASE_LABELS,
   analyzeManualUpgrade,
 } from "@/lib/algorithms/manualUpgradeEngine";
+import { saveUserPreset } from "@/lib/supabase";
+import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
+import { publishToolkitBuildToCommunity } from "@/lib/toolkit/build-handoff";
 
 /* ───────────────────────── Data katalog preset (verifikasi ke datasheet sebelum membeli) ───────────────────────── */
 
@@ -283,7 +290,288 @@ function ScoreRing({ value, grade }) {
   );
 }
 
-function Planner({ d, onNavigate }) {
+function UpgradeCommunityActions({
+  deviceName,
+  deviceKind,
+  gradeLabel,
+  targetRamLabel,
+  targetStorageLabel,
+  estimatedCost,
+  perfBoostPct,
+  summaryNote,
+  extraSpecs = {},
+}) {
+  const { isEnglish } = useLanguage();
+  const [saving, setSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareTitle, setShareTitle] = useState("");
+  const [shareBody, setShareBody] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [shareResult, setShareResult] = useState(null);
+
+  useEffect(() => {
+    setSaveFeedback(null);
+    setShareResult(null);
+    setShareOpen(false);
+    setShareTitle("");
+    setShareBody("");
+  }, [deviceName, targetRamLabel, targetStorageLabel, estimatedCost]);
+
+  const handleSavePreset = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveFeedback(null);
+    try {
+      let uid = null;
+      if (isSupabaseAuthConfigured) {
+        const client = getSupabaseBrowserClient();
+        const { data } = await client.auth.getUser();
+        uid = data?.user?.id ?? null;
+      }
+      if (!uid) {
+        setSaveFeedback({
+          tone: "auth",
+          text: isEnglish
+            ? "Sign in to save this upgrade plan to your Profile presets."
+            : "Masuk akun untuk menyimpan rencana upgrade ini ke Preset Profil.",
+        });
+        return;
+      }
+
+      const presetName = `${isEnglish ? "Upgrade" : "Upgrade"} ${deviceName}`.slice(0, 90);
+      await saveUserPreset({
+        userId: uid,
+        name: presetName,
+        role: "b2c",
+        parts: [
+          ["Device", deviceName, 0],
+          ["RAM", targetRamLabel, 0],
+          ["Storage", targetStorageLabel, 0],
+        ],
+        qty: 1,
+        unitTotal: Math.max(0, Math.round(Number(estimatedCost) || 0)),
+      });
+      setSaveFeedback({
+        tone: "live",
+        text: isEnglish
+          ? `Saved "${presetName}" to your Profile.`
+          : `Preset "${presetName}" disimpan ke Profil Anda.`,
+      });
+    } catch (err) {
+      setSaveFeedback({
+        tone: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : isEnglish
+              ? "Could not save preset."
+              : "Gagal menyimpan preset.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleShare = () => {
+    if (shareOpen) {
+      setShareOpen(false);
+      return;
+    }
+    const defaultTitle = isEnglish
+      ? `Upgrade Plan: ${deviceName} -> ${targetRamLabel}, ${targetStorageLabel}`
+      : `Rencana Upgrade: ${deviceName} (${targetRamLabel}, ${targetStorageLabel})`;
+    const defaultBody = `${summaryNote} #ViciTechUpgrade`;
+    if (!shareTitle.trim()) setShareTitle(defaultTitle.slice(0, 140));
+    if (!shareBody.trim()) setShareBody(defaultBody);
+    setShareResult(null);
+    setShareOpen(true);
+  };
+
+  const handlePublish = async (e) => {
+    e.preventDefault();
+    if (publishing) return;
+    setPublishing(true);
+    setShareResult(null);
+
+    const hardwareSpecs = {
+      device: `${deviceName} (${deviceKind})`,
+      ram: targetRamLabel,
+      storage: targetStorageLabel,
+      upgrade_grade: gradeLabel,
+      ...(perfBoostPct > 0 ? { perf_boost: `+${perfBoostPct}%` } : {}),
+      ...extraSpecs,
+      ...(Number(estimatedCost) > 0 ? { cost: Math.round(Number(estimatedCost)) } : {}),
+    };
+
+    const result = await publishToolkitBuildToCommunity(
+      {
+        title: shareTitle,
+        body: shareBody,
+        hardwareSpecs,
+        tags: ["ViciTechUpgrade", deviceKind === "Desktop" ? "Desktop" : "Laptop"],
+        category: "hardware",
+      },
+      isEnglish,
+    );
+    setShareResult(result);
+    setPublishing(false);
+  };
+
+  return (
+    <div className="mt-3 space-y-2.5 border-t border-default pt-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSavePreset()}
+          className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary transition-colors hover:border-accent-primary/40 hover:bg-subtle disabled:opacity-60 ${focusRing}`}
+        >
+          {saving ? (
+            <LoaderCircle className="h-4 w-4 animate-spin text-accent-primary" aria-hidden="true" />
+          ) : (
+            <Bookmark className="h-4 w-4 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          <span>{isEnglish ? "Save Preset" : "Simpan Preset"}</span>
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={shareOpen}
+          onClick={handleToggleShare}
+          className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${focusRing} ${
+            shareOpen
+              ? "border-accent-primary bg-accent-subtle text-accent-cta"
+              : "border-accent-primary/35 bg-accent-subtle text-accent-cta hover:bg-accent-primary/15"
+          }`}
+        >
+          <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <span>{isEnglish ? "Share to Community" : "Bagikan ke Komunitas"}</span>
+        </button>
+      </div>
+
+      {saveFeedback && (
+        <div
+          role="status"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
+            saveFeedback.tone === "live"
+              ? "border-emerald-600/25 bg-emerald-500/10 text-primary"
+              : "border-default bg-canvas text-secondary"
+          }`}
+        >
+          <span>{saveFeedback.text}</span>
+          {(saveFeedback.tone === "live" || saveFeedback.tone === "auth") && (
+            <Link
+              href={saveFeedback.tone === "auth" ? "/login" : "/profile"}
+              className="font-semibold text-accent-cta hover:underline"
+            >
+              {saveFeedback.tone === "auth"
+                ? isEnglish
+                  ? "Sign In"
+                  : "Masuk"
+                : isEnglish
+                  ? "View in Profile"
+                  : "Lihat di Profil"}
+            </Link>
+          )}
+        </div>
+      )}
+
+      {shareOpen && (
+        <form
+          onSubmit={(e) => void handlePublish(e)}
+          className="space-y-2.5 rounded-xl border border-default bg-canvas p-3"
+        >
+          <div>
+            <label htmlFor={`upg-title-${deviceName}`} className="mb-1 block text-[11px] font-semibold text-secondary">
+              {isEnglish ? "Post Title" : "Judul Postingan"}
+            </label>
+            <input
+              id={`upg-title-${deviceName}`}
+              type="text"
+              required
+              maxLength={180}
+              value={shareTitle}
+              onChange={(e) => setShareTitle(e.target.value)}
+              className={`vt-form-control min-h-11 w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+            />
+          </div>
+          <div>
+            <label htmlFor={`upg-body-${deviceName}`} className="mb-1 block text-[11px] font-semibold text-secondary">
+              {isEnglish ? "Summary Notes" : "Catatan Rencana Upgrade"}
+            </label>
+            <textarea
+              id={`upg-body-${deviceName}`}
+              rows={2}
+              required
+              maxLength={2000}
+              value={shareBody}
+              onChange={(e) => setShareBody(e.target.value)}
+              className={`vt-form-control w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={publishing || !shareTitle.trim() || !shareBody.trim()}
+            className={`vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover disabled:opacity-50 ${focusRing}`}
+          >
+            {publishing ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {publishing
+                ? isEnglish
+                  ? "Publishing…"
+                  : "Menerbitkan…"
+                : isEnglish
+                  ? "Publish to Community"
+                  : "Terbitkan ke Komunitas"}
+            </span>
+          </button>
+
+          {shareResult && (
+            <div
+              role="status"
+              className={`rounded-lg border p-2.5 text-xs ${
+                shareResult.ok
+                  ? "border-emerald-600/25 bg-emerald-500/10 text-primary"
+                  : "border-amber-500/35 bg-amber-500/10 text-primary"
+              }`}
+            >
+              {shareResult.ok ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-status-live">
+                    {isEnglish ? "Published to Community!" : "Berhasil terbit ke Komunitas!"}
+                  </span>
+                  <Link
+                    href={shareResult.href}
+                    className="inline-flex items-center gap-1 font-semibold text-accent-cta hover:underline"
+                  >
+                    <span>{isEnglish ? "Open Post" : "Buka Postingan"}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{shareResult.error}</span>
+                  {shareResult.requiresAuth && (
+                    <Link href="/login" className="font-semibold text-accent-cta hover:underline">
+                      {isEnglish ? "Sign In" : "Masuk"}
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Planner({ d, grade, onNavigate }) {
   const [ramPick, setRamPick] = useState("keep");
   const [storePick, setStorePick] = useState("keep");
   const ropts = useMemo(() => ramOptions(d), [d]);
@@ -507,6 +795,17 @@ function Planner({ d, onNavigate }) {
             </Link>
           )}
         </div>
+
+        <UpgradeCommunityActions
+          deviceName={d.name}
+          deviceKind={d.kind}
+          gradeLabel={grade ? `Grade ${grade[0]} · ${grade[1]}` : d.segment}
+          targetRamLabel={ramPlan ? `${ramPlan.total} GB (${d.ram.type.split(" ")[0]})` : `${installed} GB (${d.ram.type.split(" ")[0]})`}
+          targetStorageLabel={opt.id === "keep" ? `${fmtGB(storageNow)} SSD/NVMe` : `${fmtGB(storageAfter)} NVMe SSD`}
+          estimatedCost={cost}
+          perfBoostPct={perfGain.combinedBoostPct}
+          summaryNote={`Rencana upgrade ${d.name}: RAM ${installed} GB -> ${ramPlan ? ramPlan.total : installed} GB, Storage ${fmtGB(storageNow)} -> ${fmtGB(storageAfter)}. Estimasi biaya ${idr(cost)}${perfGain.combinedBoostPct > 0 ? ` (+${perfGain.combinedBoostPct}% performa)` : ""}.`}
+        />
       </div>
 
       <p className="mt-3 text-xs text-secondary">
@@ -857,6 +1156,25 @@ function ManualUpgradePanel({ initialModelName = "" }) {
               <span>Simulasi Trade-In</span>
             </Link>
           </div>
+
+          <UpgradeCommunityActions
+            deviceName={analysis.deviceLabel}
+            deviceKind={form.deviceType === "laptop" ? "Laptop" : "Desktop"}
+            gradeLabel={`Grade ${analysis.grade[0]} · ${analysis.grade[1]}`}
+            targetRamLabel={analysis.ramPathText}
+            targetStorageLabel={analysis.storageTargetText}
+            estimatedCost={
+              analysis.costRange.maxIdr > 0
+                ? Math.round((analysis.costRange.minIdr + analysis.costRange.maxIdr) / 2)
+                : 0
+            }
+            perfBoostPct={analysis.perfBoostPct}
+            summaryNote={`Analisis upgrade ${analysis.deviceLabel}: ${analysis.ramPathText}; ${analysis.storageTargetText}. Estimasi biaya ${
+              analysis.costRange.minIdr === 0
+                ? "Rp 0 (Optimal)"
+                : `${idr(analysis.costRange.minIdr)} - ${idr(analysis.costRange.maxIdr)}`
+            }.`}
+          />
         </section>
       </div>
     </div>
@@ -1268,7 +1586,7 @@ export default function UpgradeAnalyzer({ deviceId, onDeviceChange, onNavigate }
               </div>
 
               <div className="space-y-6 lg:sticky lg:top-24 lg:col-span-2 lg:self-start">
-                <Planner key={d.id} d={d} onNavigate={onNavigate} />
+                <Planner key={d.id} d={d} grade={sc.grade} onNavigate={onNavigate} />
                 <section className={card} aria-labelledby="notes-title">
                   <h2 id="notes-title" className="tracking-tight font-sans text-lg font-bold text-primary">
                     Catatan Upgrade

@@ -462,14 +462,19 @@ export async function fetchProfileWorkspaceData(
     const rec = toRecord(row);
     const id = strVal(rec, 'id');
     if (!id) continue;
-    const parts = Array.isArray(rec.parts) ? rec.parts.length : 0;
+    const partsCount = Array.isArray(rec.parts)
+      ? rec.parts.length
+      : rec.parts && typeof rec.parts === 'object'
+        ? Object.keys(rec.parts).length
+        : 0;
     presets.push({
       id,
       name: strVal(rec, 'name', 'Preset Kustom'),
       role: strVal(rec, 'role', 'b2c'),
       qty: Math.max(1, numVal(rec, 'qty', 1)),
       unitTotal: Math.max(0, numVal(rec, 'unit_total', 0)),
-      partsCount: parts,
+      partsCount,
+      parts: rec.parts,
       createdAt: strVal(rec, 'created_at'),
     });
   }

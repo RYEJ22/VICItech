@@ -372,6 +372,37 @@ export function resolveCommunityPostHref(postId: string): string {
   return `/community/${encodeURIComponent(postId.trim())}`;
 }
 
+const HARDWARE_SPEC_LABEL_MAP: Readonly<Record<string, string>> = {
+  cpu: 'CPU',
+  mobo: 'Motherboard',
+  motherboard: 'Motherboard',
+  ram: 'RAM',
+  storage: 'Storage',
+  gpu: 'GPU',
+  psu: 'PSU',
+  cooler: 'CPU Cooler',
+  case: 'Casing',
+  monitor: 'Monitor',
+  power_draw: 'Estimasi Daya',
+};
+
+const SPEC_ACRONYMS = new Set(['cpu', 'gpu', 'ram', 'psu', 'ssd', 'hdd', 'nvme']);
+
+function formatSpecLabel(cleanKey: string): string {
+  const mapped = HARDWARE_SPEC_LABEL_MAP[cleanKey.toLowerCase()];
+  if (mapped) return mapped;
+  return cleanKey
+    .replace(/[_-]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      SPEC_ACRONYMS.has(word.toLowerCase())
+        ? word.toUpperCase()
+        : `${word.charAt(0).toUpperCase()}${word.slice(1)}`,
+    )
+    .join(' ');
+}
+
 export function extractHardwareSpecs(raw: unknown): {
   readonly specs: readonly (readonly [string, string])[];
   readonly cost: number | null;
@@ -385,7 +416,7 @@ export function extractHardwareSpecs(raw: unknown): {
 
   for (const [key, value] of Object.entries(raw)) {
     const cleanKey = key.trim();
-    if (!cleanKey || value === null || value === undefined) continue;
+    if (!cleanKey || cleanKey.startsWith('_') || value === null || value === undefined) continue;
     const lowerKey = cleanKey.toLowerCase();
     if (lowerKey === 'cost' || lowerKey === 'total_price' || lowerKey === 'estimated_cost') {
       const numeric = Number(value);
@@ -395,9 +426,7 @@ export function extractHardwareSpecs(raw: unknown): {
       continue;
     }
 
-    const label = cleanKey
-      .replace(/[_-]+/g, ' ')
-      .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    const label = formatSpecLabel(cleanKey);
 
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       const str = String(value).trim();

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { ProductRow } from '@/lib/admin/products-validation';
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from '@/lib/supabase/client';
+import type { ToolkitBuildHints } from '@/lib/toolkit/build-handoff';
 
 export const PENDING_BUILDER_CONFIG_STORAGE_KEY = 'vicitech:pending-builder-config';
 
@@ -104,9 +105,15 @@ function consumePendingBuilderConfig(): Record<string, unknown> | null {
 
 export function BuilderRouteView({
   initialProductId = '',
+  initialPresetId = '',
+  initialFromPostId = '',
+  initialBuildHints = null,
   marketProducts = [],
 }: {
   readonly initialProductId?: string;
+  readonly initialPresetId?: string;
+  readonly initialFromPostId?: string;
+  readonly initialBuildHints?: ToolkitBuildHints | null;
   readonly marketProducts?: readonly ProductRow[];
 }): ReactElement {
   const [userId, setUserId] = useState<string | undefined>(undefined);
@@ -154,6 +161,9 @@ export function BuilderRouteView({
         userId={userId}
         importedConfig={importedConfig}
         initialProductId={initialProductId}
+        initialPresetId={initialPresetId}
+        initialFromPostId={initialFromPostId}
+        initialBuildHints={initialBuildHints as never}
         marketProducts={marketProducts as never[]}
       />
     </main>

@@ -4,12 +4,18 @@ import { useRouter } from "next/navigation";
 import {
   Sliders, CheckCircle2, Zap, Building2, GraduationCap, Gamepad2, ShoppingCart, FileText, RefreshCw,
   Cpu, CircuitBoard, MemoryStick, HardDrive, Gauge, Monitor, ShieldCheck, Truck, Bookmark, Plus, Minus, X,
-  LoaderCircle, Wind, Box, Copy, Check, Wrench, Sparkles, Video, ExternalLink, Store,
+  LoaderCircle, Wind, Box, Copy, Check, Wrench, Sparkles, Video, ExternalLink, Store, Share2, ArrowUpRight,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { COMMUNITY_UUID_RE, resolveCommunityPostHref } from "@/lib/community/community-posts";
 import { saveUserPreset } from "@/lib/supabase";
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
+import {
+  parseSpecsToBuildHints,
+  publishToolkitBuildToCommunity,
+  TOOLKIT_SLOT_KEYS,
+} from "@/lib/toolkit/build-handoff";
 import { useCheckout } from "@/context/CheckoutContext";
 import { listHardwareComponents } from "@/lib/hardware/components";
 import { buildMarketCatalogUrl, matchPartToMarket } from "@/lib/part-matcher";
@@ -232,13 +238,27 @@ function normalizeTokens(value) {
     .filter((t) => t.length >= 2 && !["gb", "tb", "ssd", "hdd", "ddr4", "ddr5", "nvidia", "geforce", "amd", "intel", "core", "plus", "gold", "bronze", "white"].includes(t));
 }
 
+function parseStorageCapacityGb(text) {
+  const match = String(text ?? "").match(/(\d+(?:\.\d+)?)\s*(tb|gb)/i);
+  if (!match) return null;
+  const numeric = Number(match[1]);
+  if (!Number.isFinite(numeric)) return null;
+  return match[2].toLowerCase() === "tb" ? Math.round(numeric * 1000) : Math.round(numeric);
+}
+
 function findMatchingPart(catalog, slot, rawHint) {
   const list = catalog[slot] || [];
   if (!list.length || !rawHint) return null;
   const raw = String(rawHint).trim();
   const lower = raw.toLowerCase();
+  const collapsed = lower.replace(/\s+/g, "");
 
-  const exact = list.find((item) => item.id.toLowerCase() === lower || item.name.toLowerCase() === lower);
+  const exact = list.find(
+    (item) =>
+      item.id.toLowerCase() === lower ||
+      item.name.toLowerCase() === lower ||
+      item.name.toLowerCase().replace(/\s+/g, "") === collapsed,
+  );
   if (exact) return exact;
 
   const idMatch = list.find(
@@ -270,6 +290,28 @@ function findMatchingPart(catalog, slot, rawHint) {
     }
   }
 
+  if (slot === "storage") {
+    const targetGb = parseStorageCapacityGb(raw);
+    if (targetGb) {
+      const wantHdd = /\bhdd\b/i.test(raw);
+      const wantSata = /\bsata\b/i.test(raw);
+      const wantNvme = /\bnvme\b/i.test(raw);
+      const scored = list
+        .map((item) => {
+          const itemGb = parseStorageCapacityGb(`${item.name} ${item.spec}`) ?? 0;
+          const itemLower = `${item.id} ${item.name} ${item.spec}`.toLowerCase();
+          let score = itemGb === targetGb ? 5 : itemGb > 0 ? Math.max(0, 3 - Math.abs(itemGb - targetGb) / 500) : 0;
+          if (wantHdd && itemLower.includes("hdd")) score += 3;
+          else if (wantSata && itemLower.includes("sata")) score += 3;
+          else if (wantNvme && itemLower.includes("nvme")) score += 3;
+          else if (!wantHdd && !wantSata && !wantNvme && itemLower.includes("nvme")) score += 1;
+          return { item, score };
+        })
+        .sort((a, b) => b.score - a.score);
+      if (scored[0] && scored[0].score >= 3) return scored[0].item;
+    }
+  }
+
   const tokens = normalizeTokens(raw);
   if (!tokens.length) return null;
 
@@ -287,6 +329,35 @@ function findMatchingPart(catalog, slot, rawHint) {
     }
   }
   return bestScore >= 2 ? best : null;
+}
+
+function applyPresetPartsToSelection(catalog, current, rawParts) {
+  const next = { ...current };
+  let matchedCount = 0;
+  if (Array.isArray(rawParts)) {
+    for (const entry of rawParts) {
+      if (!Array.isArray(entry)) continue;
+      const slotKey = mapSlotLabelToKey(entry[0]);
+      const partHint = entry[1];
+      if (!slotKey || !partHint) continue;
+      const matched = findMatchingPart(catalog, slotKey, partHint);
+      if (matched) {
+        next[slotKey] = matched.id;
+        matchedCount += 1;
+      }
+    }
+  } else if (rawParts && typeof rawParts === "object") {
+    for (const [rawKey, val] of Object.entries(rawParts)) {
+      const slotKey = mapSlotLabelToKey(rawKey) || (catalog[rawKey] ? rawKey : null);
+      if (!slotKey) continue;
+      const matched = findMatchingPart(catalog, slotKey, val);
+      if (matched) {
+        next[slotKey] = matched.id;
+        matchedCount += 1;
+      }
+    }
+  }
+  return { selection: fixCompat(catalog, next), matchedCount };
 }
 
 function mapSlotLabelToKey(rawSlot) {
@@ -621,9 +692,12 @@ export default function PresetBuilder({
   userId,
   importedConfig,
   initialProductId = "",
+  initialPresetId = "",
+  initialFromPostId = "",
+  initialBuildHints = null,
   marketProducts = [],
 }) {
-  const { t } = useLanguage();
+  const { t, isEnglish } = useLanguage();
   const pb = t.routes.builder;
   const router = useRouter();
   const { triggerCheckout } = useCheckout();
@@ -640,8 +714,18 @@ export default function PresetBuilder({
   const [specCopyNotice, setSpecCopyNotice] = useState("");
   const [saved, setSaved] = useState([]);
   const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState("");
+  const [presetSaveFeedback, setPresetSaveFeedback] = useState(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareTitle, setShareTitle] = useState("");
+  const [shareBody, setShareBody] = useState("");
+  const [sharePublishing, setSharePublishing] = useState(false);
+  const [shareResult, setShareResult] = useState(null);
+  const [loadedSource, setLoadedSource] = useState(null);
   const [loadedProductId, setLoadedProductId] = useState("");
   const lastProductAppliedRef = useRef("");
+  const lastPresetAppliedRef = useRef("");
+  const lastCommunityAppliedRef = useRef("");
 
   const catalog = useMemo(() => buildCatalog(remoteComponents), [remoteComponents]);
 
@@ -664,12 +748,19 @@ export default function PresetBuilder({
   // Sinkronisasi peran bila user belum mengimpor konfigurasi khusus
   useEffect(() => {
     const resolvedKey = role === "b2c" ? "b2c_budget" : (role && PRESETS[role] ? role : null);
-    if (resolvedKey && !importedConfig && !initialProductId) {
+    if (
+      resolvedKey &&
+      !importedConfig &&
+      !initialProductId &&
+      !initialPresetId &&
+      !initialFromPostId &&
+      !initialBuildHints
+    ) {
       setPresetId(resolvedKey);
       setSel(PRESETS[resolvedKey].parts);
       setQty(PRESETS[resolvedKey].qty);
     }
-  }, [role, importedConfig, initialProductId]);
+  }, [role, importedConfig, initialProductId, initialPresetId, initialFromPostId, initialBuildHints]);
 
   // Hand-off nyata dari Bottleneck Analyzer / Hardware Library / Versus Arena / Account Preset
   useEffect(() => {
@@ -683,28 +774,13 @@ export default function PresetBuilder({
         setQty(clampQty(p.qty));
       }
 
-      setSel((current) => {
-        const next = { ...current };
-        if (Array.isArray(p.parts)) {
-          for (const entry of p.parts) {
-            if (!Array.isArray(entry)) continue;
-            const slotKey = mapSlotLabelToKey(entry[0]);
-            const partHint = entry[1];
-            if (!slotKey || !partHint) continue;
-            const matched = findMatchingPart(catalog, slotKey, partHint);
-            if (matched) next[slotKey] = matched.id;
-          }
-        } else if (p.parts && typeof p.parts === "object") {
-          for (const [rawKey, val] of Object.entries(p.parts)) {
-            const slotKey = mapSlotLabelToKey(rawKey) || (catalog[rawKey] ? rawKey : null);
-            if (!slotKey) continue;
-            const matched = findMatchingPart(catalog, slotKey, val);
-            if (matched) next[slotKey] = matched.id;
-          }
-        }
-        return fixCompat(catalog, next);
-      });
-      setAutoNote(`Preset "${p.name || "Tersimpan"}" dimuat ke Preset Builder.`);
+      setSel((current) => applyPresetPartsToSelection(catalog, current, p.parts).selection);
+      setLoadedSource({ kind: "preset", title: p.name || (isEnglish ? "Saved Preset" : "Preset Tersimpan") });
+      setAutoNote(
+        isEnglish
+          ? `Preset "${p.name || "Saved"}" loaded into Preset Builder.`
+          : `Preset "${p.name || "Tersimpan"}" dimuat ke Preset Builder.`,
+      );
       return;
     }
 
@@ -826,6 +902,158 @@ export default function PresetBuilder({
     return () => { active = false; };
   }, [catalog, initialProductId, marketProducts, remoteComponents.length]);
 
+  // Hand-off dari Saved Preset (?preset=...)
+  useEffect(() => {
+    const targetPresetId = typeof initialPresetId === "string" ? initialPresetId.trim() : "";
+    if (!targetPresetId) return undefined;
+    const signature = `${targetPresetId}:${remoteComponents.length}:${userId || "guest"}`;
+    if (lastPresetAppliedRef.current === signature) return undefined;
+
+    let active = true;
+    const applyLoadedPreset = (presetRow) => {
+      if (!active || !presetRow) return;
+      lastPresetAppliedRef.current = signature;
+      const targetRole =
+        presetRow.role && PRESETS[String(presetRow.role).toLowerCase()]
+          ? String(presetRow.role).toLowerCase()
+          : "b2c_budget";
+      setPresetId(targetRole);
+      if (Number.isFinite(Number(presetRow.qty)) && Number(presetRow.qty) >= 1) {
+        setQty(clampQty(presetRow.qty));
+      }
+      setSel((current) => applyPresetPartsToSelection(catalog, current, presetRow.parts).selection);
+      const cleanName = String(presetRow.name || "").trim() || (isEnglish ? "Saved Preset" : "Preset Tersimpan");
+      setPresetNameDraft(cleanName);
+      setLoadedSource({
+        kind: "preset",
+        title: cleanName,
+        href: "/profile",
+      });
+      setAutoNote(
+        isEnglish
+          ? `Preset "${cleanName}" reloaded into Toolkit Builder.`
+          : `Preset "${cleanName}" berhasil dimuat kembali ke Toolkit Builder.`,
+      );
+    };
+
+    const loadLocalPreset = () => {
+      try {
+        const raw = window.localStorage.getItem("vicitech_local_presets");
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.find((p) => p && p.id === targetPresetId) || null : null;
+      } catch {
+        return null;
+      }
+    };
+
+    if (!isSupabaseAuthConfigured || !COMMUNITY_UUID_RE.test(targetPresetId)) {
+      const localMatch = loadLocalPreset();
+      if (localMatch) applyLoadedPreset(localMatch);
+      return () => { active = false; };
+    }
+
+    const client = getSupabaseBrowserClient();
+    client
+      .from("user_presets")
+      .select("id, user_id, name, role, parts, qty, unit_total")
+      .eq("id", targetPresetId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data) {
+          applyLoadedPreset(data);
+        } else {
+          const localMatch = loadLocalPreset();
+          if (localMatch) applyLoadedPreset(localMatch);
+        }
+      })
+      .catch(() => {
+        const localMatch = loadLocalPreset();
+        if (active && localMatch) applyLoadedPreset(localMatch);
+      });
+
+    return () => { active = false; };
+  }, [catalog, initialPresetId, isEnglish, remoteComponents.length, userId]);
+
+  // Hand-off dari Community Post Detail (?fromPost=...&cpu=...&gpu=...)
+  useEffect(() => {
+    const postId = typeof initialFromPostId === "string" ? initialFromPostId.trim() : "";
+    const hintsObj = initialBuildHints && typeof initialBuildHints === "object" ? initialBuildHints : null;
+    if (!postId && !hintsObj) return undefined;
+
+    const signature = `${postId}:${JSON.stringify(hintsObj || {})}:${remoteComponents.length}`;
+    if (lastCommunityAppliedRef.current === signature) return undefined;
+
+    let active = true;
+    const applyHints = (mergedHints, fallbackTitle) => {
+      if (!active || !mergedHints) return;
+      let matchedCount = 0;
+      setSel((current) => {
+        const next = { ...current };
+        for (const slotKey of TOOLKIT_SLOT_KEYS) {
+          const hintVal = mergedHints[slotKey];
+          if (!hintVal) continue;
+          const matched = findMatchingPart(catalog, slotKey, hintVal);
+          if (matched) {
+            next[slotKey] = matched.id;
+            matchedCount += 1;
+          }
+        }
+        return fixCompat(catalog, next);
+      });
+
+      const resolvedTitle =
+        String(mergedHints.title || fallbackTitle || "").trim() ||
+        (isEnglish ? "Community Build" : "Rakitan Komunitas");
+      setPresetId("custom");
+      setQty(1);
+      setLoadedProductId("");
+      setLoadedSource({
+        kind: "community",
+        postId,
+        title: resolvedTitle,
+        href: postId ? resolveCommunityPostHref(postId) : "/community",
+      });
+      setAutoNote(
+        isEnglish
+          ? `Loaded specs from "${resolvedTitle}" into the Toolkit Builder with automatic compatibility checks.`
+          : `Spesifikasi dari "${resolvedTitle}" berhasil dimuat ke Toolkit Builder dengan cek kompatibilitas otomatis.`,
+      );
+    };
+
+    if (hintsObj) {
+      lastCommunityAppliedRef.current = signature;
+      applyHints(hintsObj, hintsObj.title);
+    }
+
+    if (postId && COMMUNITY_UUID_RE.test(postId) && isSupabaseAuthConfigured) {
+      const client = getSupabaseBrowserClient();
+      client
+        .from("community_posts")
+        .select("id, title, hardware_specs")
+        .eq("id", postId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!active || !data) return;
+          lastCommunityAppliedRef.current = signature;
+          const dbHints = parseSpecsToBuildHints(data.hardware_specs, {
+            title: data.title,
+            fromPost: data.id,
+          });
+          const merged = { ...(hintsObj || {}), ...dbHints };
+          applyHints(merged, data.title);
+        })
+        .catch(() => {
+          // Keep URL hints if Supabase fetch fails
+        });
+    } else if (postId && !hintsObj) {
+      lastCommunityAppliedRef.current = signature;
+    }
+
+    return () => { active = false; };
+  }, [catalog, initialBuildHints, initialFromPostId, isEnglish, remoteComponents.length]);
+
   const preset = PRESETS[presetId] || PRESETS.b2c_budget;
   const calc = useMemo(() => summarize(catalog, sel, qty), [catalog, sel, qty]);
   const presetUnit = useMemo(() => Object.fromEntries(Object.values(PRESETS).map((p) => [p.id, unitTotal(catalog, p.parts)])), [catalog]);
@@ -838,7 +1066,11 @@ export default function PresetBuilder({
     [curatedPresets, presetUnit, budgetLimit],
   );
   const recommendedPsuWatts = Math.max(350, Math.ceil((calc.watts * 1.35) / 50) * 50);
-  const isCustom = presetId === "custom" || Boolean(loadedProductId) || SLOTS.some((s) => sel[s.key] !== preset.parts[s.key]);
+  const isCustom =
+    presetId === "custom" ||
+    Boolean(loadedProductId) ||
+    Boolean(loadedSource) ||
+    SLOTS.some((s) => sel[s.key] !== preset.parts[s.key]);
   const psuOk = calc.load <= 1;
   const loadPct = Math.round(calc.load * 100);
   const meter = calc.load > 1 ? "bg-status-danger" : calc.load > 0.8 ? "bg-status-sample" : "bg-status-live";
@@ -910,7 +1142,7 @@ export default function PresetBuilder({
 
   const choosePreset = (id) => {
     setPresetId(id); setSel(PRESETS[id].parts); setQty(PRESETS[id].qty);
-    setOpenSlot(null); setAutoNote(""); setNotice(""); setLoadedProductId("");
+    setOpenSlot(null); setAutoNote(""); setNotice(""); setLoadedProductId(""); setLoadedSource(null);
   };
 
   const swap = (slot, id) => {
@@ -925,27 +1157,123 @@ export default function PresetBuilder({
     return { delta: unitTotal(catalog, next) - calc.unit, extra: SLOTS.some((s) => s.key !== slot && next[s.key] !== sel[s.key]) };
   };
 
-  const savePreset = async () => {
+  const savePreset = async (explicitName) => {
     if (isSavingPreset) return;
     setIsSavingPreset(true);
+    setPresetSaveFeedback(null);
     const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    const label = `Konfigurasi ${preset.seg}, ${time}`;
+    const cpuPart = partOf(catalog, "cpu", sel.cpu);
+    const gpuPart = partOf(catalog, "gpu", sel.gpu);
+    const fallbackTitle =
+      presetId === "custom"
+        ? `${cpuPart.name}${gpuPart.id !== "igpu" ? ` + ${gpuPart.name}` : ""}`
+        : `${preset.name} (${preset.seg})`;
+    const chosenName = String(typeof explicitName === "string" ? explicitName : presetNameDraft || "").trim() || fallbackTitle;
+    const label = `${chosenName} · ${time}`;
     setSaved((list) => [{ id: Date.now(), presetId, sel, qty, unit: calc.unit, label }, ...list].slice(0, 5));
+
     try {
+      let resolvedUserId = userId;
+      if (!resolvedUserId && isSupabaseAuthConfigured) {
+        const client = getSupabaseBrowserClient();
+        const { data } = await client.auth.getUser();
+        resolvedUserId = data?.user?.id;
+      }
       await saveUserPreset({
-        userId,
-        name: `${preset.name} (${preset.seg})`,
+        userId: resolvedUserId,
+        name: chosenName,
         role,
         parts: calc.rows.map((r) => [r.label, r.part.name, r.part.price]),
         qty,
         unitTotal: calc.unit,
       });
-      setNotice("Preset disimpan dan disinkronkan ke vault akun ViciTech Anda.");
-    } catch {
+      setNotice(
+        isEnglish
+          ? "Preset saved and synced to your ViciTech profile."
+          : "Preset disimpan dan disinkronkan ke vault akun ViciTech Anda.",
+      );
+      setPresetSaveFeedback({
+        tone: "live",
+        text: isEnglish
+          ? `Saved "${chosenName}" to your Profile presets.`
+          : `Preset "${chosenName}" tersimpan ke daftar Preset Profil Anda.`,
+      });
+    } catch (err) {
+      const needsSignIn = !userId;
       setNotice("Preset disimpan sementara di sesi browser ini.");
+      setPresetSaveFeedback({
+        tone: needsSignIn ? "auth" : "local",
+        text: needsSignIn
+          ? isEnglish
+            ? "Saved for this browser session. Sign in to sync to your Profile."
+            : "Tersimpan di sesi browser ini. Masuk akun agar muncul di Profil Anda."
+          : isEnglish
+            ? `Saved in session (${err instanceof Error ? err.message : "sync pending"}).`
+            : "Tersimpan di sesi browser ini.",
+      });
     } finally {
       setIsSavingPreset(false);
     }
+  };
+
+  const openShareComposer = () => {
+    if (shareOpen) {
+      setShareOpen(false);
+      return;
+    }
+    const cpuPart = partOf(catalog, "cpu", sel.cpu);
+    const gpuPart = partOf(catalog, "gpu", sel.gpu);
+    const ramPart = partOf(catalog, "ram", sel.ram);
+    const storagePart = partOf(catalog, "storage", sel.storage);
+    const defaultTitle =
+      presetId === "custom"
+        ? `Rakitan ${cpuPart.name} + ${gpuPart.id === "igpu" ? "iGPU" : gpuPart.name}`
+        : `${preset.name}: ${cpuPart.name} + ${gpuPart.id === "igpu" ? "iGPU" : gpuPart.name}`;
+    const defaultBody = isEnglish
+      ? `Built in ViciTech Toolkit (${cpuPart.name}, ${ramPart.name}, ${storagePart.name}, ${gpuPart.name}). Estimated unit cost ${idr(calc.unit)} with ${calc.watts} W load on a ${calc.cap} W PSU. Feedback or optimization tips welcome! #ViciTechBuild`
+      : `Dirakit di Toolkit ViciTech (${cpuPart.name}, ${ramPart.name}, ${storagePart.name}, ${gpuPart.name}). Estimasi harga ${idr(calc.unit)} per unit, beban daya ${calc.watts} W di PSU ${calc.cap} W. Silakan beri masukan atau uji ulang di Toolkit! #ViciTechBuild`;
+
+    if (!shareTitle.trim()) setShareTitle(defaultTitle.slice(0, 140));
+    if (!shareBody.trim()) setShareBody(defaultBody);
+    setShareResult(null);
+    setShareOpen(true);
+  };
+
+  const handlePublishBuildToCommunity = async (event) => {
+    event.preventDefault();
+    if (sharePublishing) return;
+    setSharePublishing(true);
+    setShareResult(null);
+
+    const hardwareSpecs = {
+      cpu: partOf(catalog, "cpu", sel.cpu).name,
+      motherboard: partOf(catalog, "mobo", sel.mobo).name,
+      ram: partOf(catalog, "ram", sel.ram).name,
+      storage: partOf(catalog, "storage", sel.storage).name,
+      gpu: partOf(catalog, "gpu", sel.gpu).name,
+      psu: partOf(catalog, "psu", sel.psu).name,
+      cooler: partOf(catalog, "cooler", sel.cooler).name,
+      case: partOf(catalog, "case", sel.case).name,
+      ...(sel.monitor && sel.monitor !== "mon-none"
+        ? { monitor: partOf(catalog, "monitor", sel.monitor).name }
+        : {}),
+      power_draw: `${calc.watts} W (${loadPct}% PSU)`,
+      cost: calc.unit,
+    };
+
+    const result = await publishToolkitBuildToCommunity(
+      {
+        title: shareTitle,
+        body: shareBody,
+        hardwareSpecs,
+        tags: ["ViciTechBuild", preset.seg],
+        category: "build_showcase",
+      },
+      isEnglish,
+    );
+
+    setShareResult(result);
+    setSharePublishing(false);
   };
 
   const loadSaved = (s) => { setPresetId(s.presetId); setSel(s.sel); setQty(s.qty); setOpenSlot(null); setAutoNote(""); };
@@ -1170,6 +1498,45 @@ export default function PresetBuilder({
                 </button>
               )}
             </div>
+            {loadedSource && (
+              <div
+                role="status"
+                className="mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-accent-primary/35 bg-accent-subtle p-3.5 text-sm text-primary"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Sparkles className="h-4 w-4 shrink-0 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="min-w-0 truncate font-medium">
+                    <span className="font-semibold text-accent-cta">
+                      {loadedSource.kind === "community"
+                        ? isEnglish
+                          ? "Loaded from Community:"
+                          : "Dimuat dari Komunitas:"
+                        : isEnglish
+                          ? "Loaded Saved Preset:"
+                          : "Preset Tersimpan:"}
+                    </span>{" "}
+                    <span>{loadedSource.title}</span>
+                  </p>
+                </div>
+                {loadedSource.href && (
+                  <Link
+                    href={loadedSource.href}
+                    className={`inline-flex min-h-10 items-center gap-1 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                  >
+                    <span>
+                      {loadedSource.kind === "community"
+                        ? isEnglish
+                          ? "Back to Post"
+                          : "Lihat Postingan"
+                        : isEnglish
+                          ? "My Profile"
+                          : "Buka Profil"}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            )}
             {autoNote && (
               <p role="status" className="mb-3 flex items-center gap-2 rounded-xl border border-accent-primary/25 bg-accent-subtle p-3.5 text-sm text-primary">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
@@ -1321,6 +1688,204 @@ export default function PresetBuilder({
               </button>
             </div>
 
+            {/* Simpan Preset & Bagikan Rakitan ke Komunitas */}
+            <section
+              aria-label={isEnglish ? "Save preset and share build" : "Simpan preset dan bagikan rakitan"}
+              className="space-y-3 rounded-xl border border-default bg-surface p-3.5 shadow-sm sm:p-4"
+            >
+              <div>
+                <h3 className="tracking-tight text-xs font-bold uppercase tracking-wider text-accent-primary">
+                  {isEnglish ? "Save & Share Build Loop" : "Simpan & Bagikan Rakitan"}
+                </h3>
+                <p className="mt-1 text-xs text-secondary">
+                  {isEnglish
+                    ? "Save this configuration to your Profile or publish structured specs directly to Community."
+                    : "Simpan konfigurasi ini ke Profil Anda atau terbitkan spesifikasi rapi langsung ke Komunitas."}
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="builder-preset-name" className="sr-only">
+                  {isEnglish ? "Preset name" : "Nama preset rakitan"}
+                </label>
+                <input
+                  id="builder-preset-name"
+                  type="text"
+                  maxLength={90}
+                  value={presetNameDraft}
+                  onChange={(e) => setPresetNameDraft(e.target.value)}
+                  placeholder={isEnglish ? "Optional preset name…" : "Nama preset opsional (cth. Rig Editing)…"}
+                  className={`vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-xs text-primary placeholder:text-secondary ${focusRing}`}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <button
+                  type="button"
+                  disabled={isSavingPreset}
+                  onClick={() => void savePreset(presetNameDraft)}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-3.5 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-accent-primary/40 hover:bg-subtle disabled:cursor-wait disabled:opacity-60 sm:text-sm ${focusRing}`}
+                >
+                  {isSavingPreset ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin text-accent-primary" aria-hidden="true" />
+                  ) : (
+                    <Bookmark className="h-4 w-4 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>
+                    {isSavingPreset
+                      ? isEnglish
+                        ? "Saving Preset…"
+                        : "Menyimpan Preset…"
+                      : isEnglish
+                        ? "Save Preset"
+                        : "Simpan Preset"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-expanded={shareOpen}
+                  onClick={openShareComposer}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${focusRing} ${
+                    shareOpen
+                      ? "border border-accent-primary bg-accent-subtle text-accent-cta"
+                      : "bg-accent-cta text-white hover:bg-accent-cta-hover"
+                  }`}
+                >
+                  <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>
+                    {isEnglish ? "Share Build to Community" : "Bagikan Rakitan ke Komunitas"}
+                  </span>
+                </button>
+              </div>
+
+              {presetSaveFeedback && (
+                <div
+                  role="status"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
+                    presetSaveFeedback.tone === "live"
+                      ? "border-emerald-600/25 bg-emerald-500/10 text-primary"
+                      : "border-default bg-canvas text-secondary"
+                  }`}
+                >
+                  <span>{presetSaveFeedback.text}</span>
+                  <Link
+                    href={presetSaveFeedback.tone === "auth" ? "/login" : "/profile"}
+                    className="font-semibold text-accent-cta hover:underline"
+                  >
+                    {presetSaveFeedback.tone === "auth"
+                      ? isEnglish
+                        ? "Sign In"
+                        : "Masuk"
+                      : isEnglish
+                        ? "View in Profile"
+                        : "Lihat di Profil"}
+                  </Link>
+                </div>
+              )}
+
+              {shareOpen && (
+                <form
+                  onSubmit={(e) => void handlePublishBuildToCommunity(e)}
+                  className="space-y-2.5 rounded-xl border border-default bg-canvas p-3"
+                >
+                  <div>
+                    <label htmlFor="share-build-title" className="mb-1 block text-[11px] font-semibold text-secondary">
+                      {isEnglish ? "Community Post Title" : "Judul Postingan Komunitas"}
+                    </label>
+                    <input
+                      id="share-build-title"
+                      type="text"
+                      required
+                      maxLength={180}
+                      value={shareTitle}
+                      onChange={(e) => setShareTitle(e.target.value)}
+                      className={`vt-form-control min-h-11 w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="share-build-body" className="mb-1 block text-[11px] font-semibold text-secondary">
+                      {isEnglish ? "Build Notes & Target Use Case" : "Catatan Rakitan & Kebutuhan"}
+                    </label>
+                    <textarea
+                      id="share-build-body"
+                      required
+                      rows={3}
+                      maxLength={2000}
+                      value={shareBody}
+                      onChange={(e) => setShareBody(e.target.value)}
+                      className={`vt-form-control w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+                    />
+                  </div>
+                  <div className="rounded-lg border border-default bg-surface p-2.5 text-[11px]">
+                    <p className="font-semibold text-primary">
+                      {isEnglish ? "Attached Spec Card" : "Kartu Spesifikasi Terlampir"} ·{" "}
+                      <span className="font-mono tabular-nums text-accent-cta">{idr(calc.unit)}</span>
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-secondary">
+                      {partOf(catalog, "cpu", sel.cpu).name} · {partOf(catalog, "gpu", sel.gpu).name} ·{" "}
+                      {partOf(catalog, "ram", sel.ram).name} · {partOf(catalog, "storage", sel.storage).name}
+                    </p>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={sharePublishing || !shareTitle.trim() || !shareBody.trim()}
+                    className={`vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover disabled:opacity-50 sm:text-sm ${focusRing}`}
+                  >
+                    {sharePublishing ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {sharePublishing
+                        ? isEnglish
+                          ? "Publishing…"
+                          : "Menerbitkan…"
+                        : isEnglish
+                          ? "Publish to Community"
+                          : "Terbitkan ke Komunitas"}
+                    </span>
+                  </button>
+
+                  {shareResult && (
+                    <div
+                      role="status"
+                      className={`rounded-lg border p-2.5 text-xs ${
+                        shareResult.ok
+                          ? "border-emerald-600/25 bg-emerald-500/10 text-primary"
+                          : "border-amber-500/35 bg-amber-500/10 text-primary"
+                      }`}
+                    >
+                      {shareResult.ok ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-status-live">
+                            {isEnglish ? "Published to Community!" : "Berhasil terbit ke Komunitas!"}
+                          </span>
+                          <Link
+                            href={shareResult.href}
+                            className="inline-flex items-center gap-1 font-semibold text-accent-cta hover:underline"
+                          >
+                            <span>{isEnglish ? "Open Post" : "Buka Postingan"}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>{shareResult.error}</span>
+                          {shareResult.requiresAuth && (
+                            <Link href="/login" className="font-semibold text-accent-cta hover:underline">
+                              {isEnglish ? "Sign In" : "Masuk"}
+                            </Link>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
+              )}
+            </section>
+
             {specCopyNotice && (
               <p role="status" aria-live="polite" className="vt-pop flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
@@ -1378,7 +1943,7 @@ export default function PresetBuilder({
           notice={notice}
           psuOk={psuOk}
           onClose={closeDrawer}
-          onSave={savePreset}
+          onSave={() => void savePreset()}
           onQuote={requestQuote}
           onOrder={submitOrder}
           isSaving={isSavingPreset}
