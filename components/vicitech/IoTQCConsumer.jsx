@@ -80,13 +80,17 @@ function translateStressStatus(rawStatus, isEnglish = false) {
     return isEnglish ? "Cancelled" : "Dibatalkan";
   }
   if (lower === "expired" || lower === "kedaluwarsa") return isEnglish ? "Expired" : "Kedaluwarsa";
-  if (lower === "pending" || lower === "iot stress-test pending") {
-    return isEnglish ? "Awaiting QC Test" : "Menunggu Uji QC";
+  if (lower === "pending" || lower === "pending_qc" || lower === "iot stress-test pending") {
+    return isEnglish ? "Pending QC" : "Menunggu Uji QC";
   }
-  if (lower === "ready to ship") return isEnglish ? "Ready to Ship" : "Siap Kirim";
+  if (lower === "in_qc") return isEnglish ? "In QC" : "Sedang Diuji QC";
+  if (lower === "qc_passed") return isEnglish ? "QC Passed" : "Lulus QC";
+  if (lower === "processing") return isEnglish ? "Processing" : "Diproses";
+  if (lower === "pending_payment") return isEnglish ? "Pending Payment" : "Menunggu Pembayaran";
+  if (lower === "ready to ship" || lower === "ready_to_ship") return isEnglish ? "Ready to Ship" : "Siap Kirim";
   if (lower === "shipped" || lower === "dikirim") return isEnglish ? "Shipped" : "Terkirim";
   if (lower === "completed" || lower === "selesai") return isEnglish ? "Completed" : "Selesai";
-  return normalized;
+  return normalized.replace(/_/g, " ");
 }
 
 function prefersReducedMotionNow() {
@@ -303,15 +307,15 @@ function buildChecklistForCategory({
 function Stat({ icon: Icon, label, value, detail, color = "text-accent-primary", barColor = "bg-accent-primary", level, muted = false }) {
   const gaugeLevel = Number.isFinite(level) ? Math.max(0, Math.min(100, level)) : null;
   return (
-    <div className={`vt-obsidian-panel rounded-xl p-3.5 transition-colors duration-200 sm:p-4 ${muted ? "opacity-80" : ""}`}>
-      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#A1A1AA]">
+    <div className={`vt-card rounded-xl border border-default bg-surface p-3.5 shadow-sm transition-colors duration-200 sm:p-4 ${muted ? "opacity-80" : ""}`}>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-secondary">
         <span className="truncate">{label}</span>
         <Icon className={`h-4 w-4 shrink-0 ${color}`} strokeWidth={1.75} aria-hidden="true" />
       </div>
-      <p className="mt-2.5 truncate font-mono text-xl font-bold tabular-nums text-[#FAFAFA] sm:text-2xl">{value}</p>
+      <p className="mt-2.5 truncate font-mono text-xl font-bold tabular-nums text-primary sm:text-2xl">{value}</p>
       {gaugeLevel !== null && (
         <div
-          className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/10"
+          className="mt-2.5 h-1.5 overflow-hidden rounded-full border border-default/60 bg-subtle"
           role="meter"
           aria-valuemin={0}
           aria-valuemax={100}
@@ -324,7 +328,7 @@ function Stat({ icon: Icon, label, value, detail, color = "text-accent-primary",
           />
         </div>
       )}
-      <p className="mt-1.5 text-[11px] leading-snug text-[#A1A1AA]">{detail}</p>
+      <p className="mt-1.5 text-[11px] leading-snug text-secondary">{detail}</p>
     </div>
   );
 }
@@ -1217,39 +1221,39 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
             </div>
           )}
 
-          <div className="vt-obsidian-panel rounded-xl p-4 sm:p-6">
+          <div className="vt-card rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="inline-flex max-w-full items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent-primary">
                   <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
                   <span className="break-all">{record.order_id || (isEnglish ? "Unit Tracking" : "Pelacakan Unit")}</span>
                 </p>
-                <h2 className="tracking-tight mt-1 break-words font-sans text-xl font-bold text-[#FAFAFA]">
+                <h2 className="tracking-tight mt-1 break-words font-sans text-xl font-bold text-primary">
                   {record.device_name || (isEnglish ? "ViciTech Custom Rig" : "Unit Rakitan ViciTech")}
                 </h2>
-                <p className="mt-1 break-all font-mono text-sm text-[#A1A1AA]">
+                <p className="mt-1 break-all font-mono text-sm text-secondary">
                   {record.serial_number || (isEnglish ? "QC serial number pending" : "Nomor seri QC sedang disiapkan")}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7]">
+                <span className="inline-flex items-center gap-1.5 rounded border border-default bg-canvas px-2.5 py-1 text-[11px] font-medium text-primary">
                   <DeviceIcon className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
                   <span>{isEnglish ? deviceProfile.labelEn : deviceProfile.labelId}</span>
                 </span>
                 {sourceBadge}
-                <span className="vt-pixel-tag inline-flex items-center rounded border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[#FAFAFA]">
+                <span className="vt-pixel-tag inline-flex items-center rounded border border-default bg-subtle px-2.5 py-1 text-primary">
                   {translateStressStatus(record.shipping_status, isEnglish) || testLabel}
                 </span>
               </div>
             </div>
 
-            <div className="mt-4 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs leading-relaxed text-[#D4D4D8]">
+            <div className="mt-4 rounded-lg border border-default bg-canvas px-3 py-2 text-xs leading-relaxed text-secondary">
               <Info className="mr-1.5 inline h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{isEnglish ? deviceProfile.relevanceNoteEn : deviceProfile.relevanceNoteId}</span>
             </div>
 
             <div className="mt-5">
-              <div className="mb-2 flex justify-between text-xs text-[#A1A1AA]">
+              <div className="mb-2 flex justify-between text-xs text-secondary">
                 <span>
                   {isCancelledOrder
                     ? isEnglish
@@ -1259,10 +1263,10 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                       ? "Assembly & burn-in progress"
                       : "Progres perakitan dan uji burn-in"}
                 </span>
-                <span className="font-mono tabular-nums font-bold text-[#FAFAFA]">{Math.round(progress)}%</span>
+                <span className="font-mono tabular-nums font-bold text-primary">{Math.round(progress)}%</span>
               </div>
               <div
-                className="vt-pixel-bar h-2.5 overflow-hidden rounded-[3px] bg-white/10"
+                className="vt-pixel-bar h-2.5 overflow-hidden rounded-[3px] border border-default/60 bg-subtle"
                 role="progressbar"
                 aria-valuenow={progress}
                 aria-valuemin={0}
@@ -1276,7 +1280,7 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                   style={{ transform: `scaleX(${Math.max(0, Math.min(100, progress)) / 100})` }}
                 />
               </div>
-              <div className="mt-2 flex justify-between text-[11px] text-[#A1A1AA]">
+              <div className="mt-2 flex justify-between text-[11px] text-secondary">
                 <span>{isEnglish ? "Assembly" : "Perakitan"}</span>
                 <span>{isEnglish ? "QC Stress Test" : "Uji Beban QC"}</span>
                 <span>{isEnglish ? "Shipping" : "Pengiriman"}</span>
@@ -1290,19 +1294,21 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
               <h3 className="font-sans text-sm font-bold text-primary sm:text-base">
                 {isEnglish ? "Service & QC Verification Milestones" : "Tahapan Verifikasi Servis & QC"}
               </h3>
-              <span className={isLiveEsp32 ? "vt-badge-live" : isSimulatedDemo ? "vt-badge-simulated" : "vt-badge-sample"}>
-                {isLiveEsp32
-                  ? "Live ESP32"
-                  : isSimulatedDemo
-                    ? "Simulated / Demo"
-                    : isCancelledOrder
-                      ? isEnglish
-                        ? "Cancelled"
-                        : "Dibatalkan"
+              {isCancelledOrder && !isSimulatedDemo ? (
+                <span className="inline-flex items-center rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  {isEnglish ? "Cancelled" : "Dibatalkan"}
+                </span>
+              ) : (
+                <span className={isLiveEsp32 ? "vt-badge-live" : isSimulatedDemo ? "vt-badge-simulated" : "vt-badge-sample"}>
+                  {isLiveEsp32
+                    ? "Live ESP32"
+                    : isSimulatedDemo
+                      ? "Simulated / Demo"
                       : isEnglish
                         ? "Live Order Sync"
                         : "Sinkron Pesanan Live"}
-              </span>
+                </span>
+              )}
             </div>
             <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {QC_MILESTONES.map((step, idx) => {
@@ -1389,8 +1395,8 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                     : "—"
               }
               detail={telemetry?.gpu_temp_c != null ? sensorActiveDetail : sensorDetailFallback}
-              color="text-amber-400"
-              barColor="bg-amber-400"
+              color="text-amber-600 dark:text-amber-400"
+              barColor="bg-amber-500"
               level={telemetry?.gpu_temp_c == null ? null : (Number(telemetry.gpu_temp_c) / 120) * 100}
               muted={isCancelledOrder || (!deviceProfile.supportsThermalBurnIn && telemetry?.gpu_temp_c == null)}
             />
@@ -1409,8 +1415,8 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                     : "—"
               }
               detail={telemetry?.fan_rpm != null ? sensorActiveDetail : sensorDetailFallback}
-              color="text-sky-400"
-              barColor="bg-sky-400"
+              color="text-sky-600 dark:text-sky-400"
+              barColor="bg-sky-500"
               level={telemetry?.fan_rpm == null ? null : (Number(telemetry.fan_rpm) / 2500) * 100}
               muted={isCancelledOrder || (!deviceProfile.supportsThermalBurnIn && telemetry?.fan_rpm == null)}
             />
@@ -1425,8 +1431,8 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
                     : "—"
               }
               detail={telemetry?.voltage_stability != null ? sensorActiveDetail : sensorDetailFallback}
-              color="text-emerald-400"
-              barColor="bg-emerald-400"
+              color="text-emerald-600 dark:text-emerald-400"
+              barColor="bg-emerald-500"
               level={telemetry?.voltage_stability == null ? null : Number(telemetry.voltage_stability)}
               muted={isCancelledOrder || (!deviceProfile.supportsThermalBurnIn && telemetry?.voltage_stability == null)}
             />

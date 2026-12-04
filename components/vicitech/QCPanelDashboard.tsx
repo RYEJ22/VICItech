@@ -134,17 +134,17 @@ export default function QCPanelDashboard() {
           </div>
 
           <aside className="min-w-0 space-y-4">
-            <div className="vt-obsidian-panel rounded-xl p-5">
+            <div className="vt-card rounded-xl border border-default bg-surface p-5 shadow-sm">
               <div className="flex items-center justify-between">
-                <p className="vt-pixel-tag text-[#D4D4D8]">
+                <p className="vt-pixel-tag text-secondary">
                   {isEnglish ? "Telemetry Clock" : "Waktu Telemetri"}
                 </p>
                 <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
               </div>
-              <p className="mt-3 font-mono text-3xl font-bold tabular-nums tracking-tight text-[#FAFAFA]">
+              <p className="mt-3 font-mono text-3xl font-bold tabular-nums tracking-tight text-primary">
                 {clock}
               </p>
-              <p className="mt-1 text-[11px] text-[#A1A1AA]">
+              <p className="mt-1 text-[11px] text-secondary">
                 {isEnglish ? "Synced to your local device time" : "Sinkron waktu perangkat Anda"}
               </p>
             </div>
