@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, FileText, ShieldCheck, ShoppingCart, Store } from 'lucide-react';
+import { BadgeCheck, Check, FileText, ShieldCheck, ShoppingCart, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MouseEvent, ReactElement } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -150,9 +150,16 @@ export function MarketProductCard({
                 {isEnglish ? 'Partner' : 'Mitra'}: {partnerAttribution.partnerName}
               </span>
             </span>
-            <span className="shrink-0 rounded border border-default bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-secondary">
-              Partner Listing
-            </span>
+            {partnerAttribution.partnerVerified ? (
+              <span className="vt-badge-live inline-flex shrink-0 items-center gap-1 text-[10px]">
+                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Partner Verified</span>
+              </span>
+            ) : (
+              <span className="shrink-0 rounded border border-default bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-secondary">
+                Partner Listing
+              </span>
+            )}
           </div>
         )}
 

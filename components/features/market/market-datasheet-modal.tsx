@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import {
+  BadgeCheck,
   CheckCircle2,
   ExternalLink,
   ShieldCheck,
@@ -179,9 +180,16 @@ export function MarketDatasheetModal({
                     {partnerAttribution.partnerCity})
                   </span>
                 </span>
-                <span className="rounded border border-default bg-surface px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-primary">
-                  Partner Listing
-                </span>
+                {partnerAttribution.partnerVerified ? (
+                  <span className="vt-badge-live inline-flex items-center gap-1 text-[10px]">
+                    <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Partner Verified</span>
+                  </span>
+                ) : (
+                  <span className="rounded border border-default bg-surface px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-primary">
+                    Partner Listing
+                  </span>
+                )}
               </div>
               {partnerAttribution.conditionGrade && (
                 <p className="font-mono text-[11px] font-semibold text-accent-hover">

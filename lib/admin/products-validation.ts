@@ -20,6 +20,9 @@ export type ProductRow = Tables<'products'> & {
   readonly image_url?: string | null;
   readonly gallery_urls?: readonly string[];
   readonly metadata?: Json;
+  readonly partner_id?: string | null;
+  readonly created_by_user_id?: string | null;
+  readonly stock_quantity?: number;
 };
 export type ProductInsert = TablesInsert<'products'>;
 export type ProductUpdate = TablesUpdate<'products'>;

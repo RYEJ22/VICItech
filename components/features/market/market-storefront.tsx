@@ -42,7 +42,7 @@ import { getProductTrustBadge } from '@/lib/market/product-presenter';
 import {
   PARTNER_LISTINGS_STORAGE_KEY,
   PARTNER_LISTINGS_UPDATED_EVENT,
-  getCombinedPartnerListings,
+  loadStoredPartnerListings,
   partnerListingToProductRow,
 } from '@/lib/partners/partner-commerce';
 import { MarketDatasheetModal } from './market-datasheet-modal';
@@ -114,7 +114,7 @@ export function MarketStorefront({
 
   useEffect(() => {
     const syncPartnerListings = () => {
-      setPartnerProducts(getCombinedPartnerListings().map(partnerListingToProductRow));
+      setPartnerProducts(loadStoredPartnerListings().map(partnerListingToProductRow));
     };
     syncPartnerListings();
 

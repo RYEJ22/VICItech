@@ -33,6 +33,7 @@ export interface PartnerAccountProfile {
 
 export interface PartnerListingRecord {
   readonly id: string;
+  readonly slug?: string | undefined;
   readonly partnerId: string;
   readonly partnerName: string;
   readonly partnerCity: string;
@@ -47,8 +48,20 @@ export interface PartnerListingRecord {
   readonly partnerNotes: string;
   readonly imageUrl: string;
   readonly listingStatus: PartnerListingStatus;
-  readonly source: 'partner_local' | 'simulated_demo';
+  readonly source: 'supabase' | 'partner_local' | 'simulated_demo';
+  readonly createdByUserId?: string | null | undefined;
   readonly createdAt: string;
+}
+
+export interface PartnerAuditSnapshot {
+  readonly partners: readonly PartnerAccountProfile[];
+  readonly listings: readonly PartnerListingRecord[];
+  readonly summaries: readonly PartnerFinancialSummary[];
+  readonly ledger: readonly PartnerLedgerEntry[];
+  readonly dataSource: 'live' | 'unavailable';
+  readonly hasTransactions: boolean;
+  readonly fetchedAt: string;
+  readonly warning?: string | undefined;
 }
 
 export interface PartnerLedgerEntry {
@@ -327,33 +340,36 @@ function readStr(rec: Record<string, unknown>, key: string): string {
   return typeof val === 'string' ? val.trim() : '';
 }
 
-export function mergePartnerProfiles(
-  livePartners: readonly PartnerRow[],
+export function toLivePartnerProfiles(
+  livePartners: readonly (PartnerRow & { readonly commission_rate?: number | null })[],
 ): readonly PartnerAccountProfile[] {
-  const seenNames = new Set<string>();
-  const combined: PartnerAccountProfile[] = [];
-
+  const profiles: PartnerAccountProfile[] = [];
   for (const row of livePartners) {
     const cleanName = row.name.trim();
     if (!cleanName) continue;
-    seenNames.add(cleanName.toLowerCase());
-    combined.push({
+    const rawRate = Number(row.commission_rate);
+    const commissionRate =
+      Number.isFinite(rawRate) && rawRate >= 0 && rawRate <= 0.5 ? rawRate : 0.065;
+    profiles.push({
       id: row.id,
       name: cleanName,
       city: row.city.trim() || 'Indonesia',
       isVerified: Boolean(row.is_verified),
-      commissionRate: 0.065,
+      commissionRate,
       source: 'live',
     });
   }
+  return profiles;
+}
 
-  for (const demo of DEMO_PARTNER_PROFILES) {
-    if (!seenNames.has(demo.name.toLowerCase())) {
-      combined.push(demo);
-    }
+export function mergePartnerProfiles(
+  livePartners: readonly (PartnerRow & { readonly commission_rate?: number | null })[],
+): readonly PartnerAccountProfile[] {
+  const live = toLivePartnerProfiles(livePartners);
+  if (live.length > 0) {
+    return live;
   }
-
-  return combined;
+  return DEMO_PARTNER_PROFILES;
 }
 
 function normalizeStoredListing(raw: unknown): PartnerListingRecord | null {
@@ -483,7 +499,10 @@ export function removeLocalPartnerListing(listingId: string): void {
   window.dispatchEvent(new CustomEvent(PARTNER_LISTINGS_UPDATED_EVENT, { detail: next }));
 }
 
-function parseSpecsSummary(specsSummary: string, conditionGrade: string): Record<string, Json> {
+export function parsePartnerSpecsSummary(
+  specsSummary: string,
+  conditionGrade: string,
+): Record<string, Json> {
   const result: Record<string, Json> = {
     grade: conditionGrade,
     qc_protocol: 'Mitra & 15-Titik ViciTech IoT QC',
@@ -507,10 +526,93 @@ function parseSpecsSummary(specsSummary: string, conditionGrade: string): Record
   return result;
 }
 
+export function getPartnerCategoryFallbackImage(category: ProductCategory): string {
+  return CATEGORY_IMAGE_MAP[category] ?? '/images/hero/pc-rig.jpg';
+}
+
+export function productRowToPartnerListing(
+  product: ProductRow,
+  partnersById?: ReadonlyMap<string, PartnerAccountProfile>,
+): PartnerListingRecord {
+  const metadata = isRecord(product.metadata) ? product.metadata : {};
+  const partnerId =
+    (typeof product.partner_id === 'string' && product.partner_id.trim()) ||
+    readStr(metadata, 'partner_id') ||
+    '';
+  const matchedPartner = partnerId ? partnersById?.get(partnerId) : undefined;
+  const partnerName =
+    matchedPartner?.name ||
+    readStr(metadata, 'partner_name') ||
+    product.reviewed_by_name?.trim() ||
+    'Mitra Resmi ViciTech';
+  const partnerCity =
+    matchedPartner?.city || readStr(metadata, 'partner_city') || 'Indonesia';
+  const partnerVerified =
+    matchedPartner?.isVerified ?? (metadata.partner_verified !== false);
+
+  const rawGrade = readStr(metadata, 'condition_grade');
+  const conditionGrade: PartnerConditionGrade = (
+    PARTNER_CONDITION_GRADES as readonly string[]
+  ).includes(rawGrade)
+    ? (rawGrade as PartnerConditionGrade)
+    : 'Grade A · Like New';
+
+  const specsRecord = isRecord(product.specs) ? product.specs : {};
+  const specsParts: string[] = [];
+  for (const [key, value] of Object.entries(specsRecord)) {
+    if (key === 'grade' || key === 'qc_protocol') continue;
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      specsParts.push(`${key}: ${String(value)}`);
+    }
+  }
+
+  const rawStock =
+    typeof product.stock_quantity === 'number'
+      ? product.stock_quantity
+      : Number(metadata.stock_quantity);
+  const stockQuantity =
+    Number.isFinite(rawStock) && rawStock >= 0
+      ? Math.round(rawStock)
+      : product.stock_status === 'sold_out'
+        ? 0
+        : 1;
+
+  const primaryImage =
+    product.image_url?.trim() ||
+    product.images[0]?.trim() ||
+    CATEGORY_IMAGE_MAP[product.category] ||
+    '/images/hero/pc-rig.jpg';
+
+  return {
+    id: product.id,
+    slug: product.slug,
+    partnerId: partnerId || `partner:${partnerName.toLowerCase()}`,
+    partnerName,
+    partnerCity,
+    partnerVerified,
+    title: product.title,
+    category: product.category,
+    price: Math.max(0, Math.round(Number(product.price) || 0)),
+    stockQuantity,
+    stockStatus: product.stock_status,
+    conditionGrade,
+    specsSummary: specsParts.join(', '),
+    partnerNotes: readStr(metadata, 'partner_notes') || product.review_quote?.trim() || '',
+    imageUrl: primaryImage,
+    listingStatus: 'published',
+    source: 'supabase',
+    createdByUserId:
+      (typeof product.created_by_user_id === 'string' && product.created_by_user_id.trim()) ||
+      readStr(metadata, 'created_by_user_id') ||
+      null,
+    createdAt: product.created_at,
+  };
+}
+
 export function partnerListingToProductRow(listing: PartnerListingRecord): ProductRow {
   const slugBase = slugifyProductTitle(listing.title) || 'partner-product';
   const slugSuffix = listing.id.slice(-8).toLowerCase().replace(/[^a-z0-9]/g, '') || 'mitra';
-  const specs = parseSpecsSummary(listing.specsSummary, listing.conditionGrade);
+  const specs = parsePartnerSpecsSummary(listing.specsSummary, listing.conditionGrade);
   const metadata: Record<string, Json> = {
     partner_id: listing.partnerId,
     partner_name: listing.partnerName,
@@ -530,12 +632,14 @@ export function partnerListingToProductRow(listing: PartnerListingRecord): Produ
 
   return {
     id: listing.id,
-    slug: `${slugBase}-${slugSuffix}`,
+    slug: listing.slug || `${slugBase}-${slugSuffix}`,
     title: listing.title,
     description: descriptionParts.join(' '),
     price: listing.price,
     category: listing.category,
     seller_type: 'partner',
+    partner_id: listing.partnerId,
+    stock_quantity: listing.stockQuantity,
     specs,
     metadata,
     images: [listing.imageUrl],
@@ -556,25 +660,29 @@ export function partnerListingToProductRow(listing: PartnerListingRecord): Produ
 export function extractPartnerAttribution(product: ProductRow): PartnerAttributionMeta {
   const metadata = isRecord(product.metadata) ? product.metadata : {};
   const metaPartnerName = readStr(metadata, 'partner_name');
+  const partnerId =
+    (typeof product.partner_id === 'string' && product.partner_id.trim()) ||
+    readStr(metadata, 'partner_id');
   const partnerName =
     metaPartnerName ||
-    (product.seller_type === 'partner'
+    (product.seller_type === 'partner' || Boolean(partnerId)
       ? product.reviewed_by_name?.trim() || 'Mitra Resmi ViciTech'
       : '');
 
-  const isPartnerListing = product.seller_type === 'partner' || Boolean(metaPartnerName);
+  const isPartnerListing =
+    product.seller_type === 'partner' || Boolean(partnerId) || Boolean(metaPartnerName);
   const listingSource = readStr(metadata, 'listing_source');
   const isLocalPartnerListing = product.id.startsWith(LOCAL_PARTNER_ID_PREFIX);
 
   return {
     isPartnerListing,
-    partnerId: readStr(metadata, 'partner_id'),
+    partnerId,
     partnerName,
     partnerCity: readStr(metadata, 'partner_city') || 'Indonesia',
     partnerVerified: metadata.partner_verified !== false,
     partnerNotes: readStr(metadata, 'partner_notes') || product.review_quote?.trim() || '',
     conditionGrade: readStr(metadata, 'condition_grade'),
-    isSimulatedDemo: listingSource === 'simulated_demo' || listingSource === 'partner_local',
+    isSimulatedDemo: listingSource === 'simulated_demo',
     isLocalPartnerListing,
   };
 }
@@ -711,7 +819,9 @@ export function buildPartnerAuditCsv(
       e.netPartnerAmount,
       e.settlementStatus,
       e.auditHash,
-      'Immutable Ledger · Simulated Demo',
+      e.dataSource === 'live'
+        ? 'Immutable Ledger · Live Supabase'
+        : 'Immutable Ledger · Simulated Demo',
     ]),
   ];
 

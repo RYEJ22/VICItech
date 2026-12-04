@@ -14,6 +14,7 @@ import type {
   ProductRow,
   ProductStockStatus,
 } from '@/lib/admin/products-validation';
+import { extractPartnerAttribution } from '@/lib/partners/partner-commerce';
 
 export {
   formatIdr,
@@ -67,6 +68,9 @@ export interface MarketCheckoutItem {
   readonly name: string;
   readonly spec: string;
   readonly unitPrice: number;
+  readonly sellerType?: 'vicitech' | 'partner';
+  readonly partnerId?: string;
+  readonly partnerName?: string;
 }
 
 export interface MarketCheckoutPayload {
@@ -567,6 +571,7 @@ export function buildCheckoutPayloadFromProduct(product: ProductRow): MarketChec
       .join(' · ');
 
   const unitPrice = Number(product.price) || 0;
+  const partnerAttribution = extractPartnerAttribution(product);
 
   return {
     id: product.id,
@@ -581,6 +586,15 @@ export function buildCheckoutPayloadFromProduct(product: ProductRow): MarketChec
         name: product.title,
         spec: fallbackSpec,
         unitPrice,
+        ...(partnerAttribution.isPartnerListing
+          ? {
+              sellerType: 'partner' as const,
+              ...(partnerAttribution.partnerId ? { partnerId: partnerAttribution.partnerId } : {}),
+              ...(partnerAttribution.partnerName
+                ? { partnerName: partnerAttribution.partnerName }
+                : {}),
+            }
+          : { sellerType: 'vicitech' as const }),
       },
     ],
   };

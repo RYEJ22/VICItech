@@ -384,6 +384,10 @@ export interface Database {
           price: number;
           category: 'pc-build' | 'laptop' | 'smartphone' | 'console' | 'handheld' | 'component' | 'accessory';
           seller_type: 'vicitech' | 'partner';
+          partner_id?: string | null;
+          created_by_user_id?: string | null;
+          cost_price?: number;
+          stock_quantity?: number;
           specs: Json;
           metadata?: Json;
           images: string[];
@@ -405,6 +409,10 @@ export interface Database {
           price?: number;
           category: 'pc-build' | 'laptop' | 'smartphone' | 'console' | 'handheld' | 'component' | 'accessory';
           seller_type?: 'vicitech' | 'partner';
+          partner_id?: string | null;
+          created_by_user_id?: string | null;
+          cost_price?: number;
+          stock_quantity?: number;
           specs?: Json;
           metadata?: Json;
           images?: string[];
@@ -426,6 +434,10 @@ export interface Database {
           price?: number;
           category?: 'pc-build' | 'laptop' | 'smartphone' | 'console' | 'handheld' | 'component' | 'accessory';
           seller_type?: 'vicitech' | 'partner';
+          partner_id?: string | null;
+          created_by_user_id?: string | null;
+          cost_price?: number;
+          stock_quantity?: number;
           specs?: Json;
           metadata?: Json;
           images?: string[];
@@ -453,6 +465,8 @@ export interface Database {
           longitude: number | null;
           is_verified: boolean;
           whatsapp_number: string | null;
+          commission_rate?: number;
+          owner_user_id?: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -467,6 +481,8 @@ export interface Database {
           longitude?: number | null;
           is_verified?: boolean;
           whatsapp_number?: string | null;
+          commission_rate?: number;
+          owner_user_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -481,6 +497,8 @@ export interface Database {
           longitude?: number | null;
           is_verified?: boolean;
           whatsapp_number?: string | null;
+          commission_rate?: number;
+          owner_user_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };

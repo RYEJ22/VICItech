@@ -4,14 +4,17 @@ import { notFound } from 'next/navigation';
 import {
   Activity,
   ArrowRight,
+  BadgeCheck,
   CheckCircle2,
   ChevronRight,
   ExternalLink,
   FileCheck2,
   Layers,
+  MapPin,
   MessageSquare,
   RefreshCw,
   ShieldCheck,
+  Store,
 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { SiteFooter } from '@/components/features/footer/site-footer';
@@ -48,6 +51,7 @@ import {
   getMarketProductByIdentifier,
   getRecommendedMarketProducts,
 } from '@/lib/market/products';
+import { extractPartnerAttribution } from '@/lib/partners/partner-commerce';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,6 +134,7 @@ export default async function ProductDetailPage({
       : 'Kamera & Produksi'
     : getCategoryLabel(product.category);
   const sellerLabel = getSellerLabel(product.seller_type);
+  const partnerAttribution = extractPartnerAttribution(product);
   const hasReviewVideo =
     typeof product.review_video_url === 'string' && isValidMediaUrl(product.review_video_url);
   const hasReviewerBlock =
@@ -232,6 +237,52 @@ export default async function ProductDetailPage({
                   {formatIdr(product.price)}
                 </p>
               </div>
+
+              {partnerAttribution.isPartnerListing && (
+                <div className="space-y-2 rounded-xl border border-accent-primary/35 bg-accent-subtle p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-primary">
+                      <Store className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+                      <span className="truncate">
+                        Mitra: {partnerAttribution.partnerName}
+                      </span>
+                    </span>
+                    {partnerAttribution.partnerVerified ? (
+                      <span className="vt-badge-live inline-flex shrink-0 items-center gap-1 text-[10px]">
+                        <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>Partner Verified</span>
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded border border-default bg-surface px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-primary">
+                        Partner Listing
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-secondary">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3 shrink-0 text-accent-cta" aria-hidden="true" />
+                      <span>{partnerAttribution.partnerCity}</span>
+                    </span>
+                    {partnerAttribution.conditionGrade && (
+                      <span className="font-mono font-semibold text-accent-hover">
+                        Kondisi: {partnerAttribution.conditionGrade}
+                      </span>
+                    )}
+                  </div>
+                  {partnerAttribution.partnerNotes && (
+                    <p className="leading-relaxed text-secondary">
+                      {partnerAttribution.partnerNotes}
+                    </p>
+                  )}
+                  <Link
+                    href="/partners"
+                    className="inline-flex items-center gap-1 font-semibold text-accent-cta hover:underline"
+                  >
+                    <span>Lihat Direktori Mitra Resmi</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
 
               <p className="max-w-[65ch] text-sm leading-relaxed text-secondary">{summary}</p>
 

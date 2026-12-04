@@ -1,33 +1,42 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
+  AlertCircle,
   BadgeCheck,
   Download,
   Lock,
+  RefreshCw,
   ShieldCheck,
   Store,
 } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
-  DEMO_PARTNER_LISTINGS,
-  DEMO_PARTNER_PROFILES,
-  IMMUTABLE_PARTNER_LEDGER_ENTRIES,
-  PARTNER_LISTINGS_STORAGE_KEY,
-  PARTNER_LISTINGS_UPDATED_EVENT,
   buildPartnerAuditCsv,
-  computePartnerFinancialSummaries,
   formatIdr,
   formatLedgerDate,
-  getCombinedPartnerListings,
 } from '@/lib/partners/partner-commerce';
 import type {
-  PartnerListingRecord,
+  PartnerAuditSnapshot,
   PartnerSettlementStatus,
 } from '@/lib/partners/partner-commerce';
 
 type SettlementFilter = 'all' | PartnerSettlementStatus;
+
+interface PartnerFinancialAuditPanelProps {
+  readonly initialAudit?: PartnerAuditSnapshot | undefined;
+}
+
+const EMPTY_AUDIT: PartnerAuditSnapshot = {
+  partners: [],
+  listings: [],
+  summaries: [],
+  ledger: [],
+  dataSource: 'live',
+  hasTransactions: false,
+  fetchedAt: '',
+};
 
 function settlementBadge(
   status: PartnerSettlementStatus,
@@ -45,58 +54,66 @@ function settlementBadge(
   return { label: isEnglish ? 'QC Hold' : 'Ditahan QC', cls: 'vt-badge-sample' };
 }
 
-export function PartnerFinancialAuditPanel(): ReactElement {
+export function PartnerFinancialAuditPanel({
+  initialAudit,
+}: PartnerFinancialAuditPanelProps): ReactElement {
   const { isEnglish } = useLanguage();
-  const [listings, setListings] = useState<readonly PartnerListingRecord[]>(DEMO_PARTNER_LISTINGS);
+  const [audit, setAudit] = useState<PartnerAuditSnapshot>(() => initialAudit ?? EMPTY_AUDIT);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialAudit);
+  const [loadError, setLoadError] = useState('');
   const [partnerFilter, setPartnerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<SettlementFilter>('all');
 
-  useEffect(() => {
-    const sync = () => {
-      setListings(getCombinedPartnerListings());
-    };
-    sync();
-
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === PARTNER_LISTINGS_STORAGE_KEY) {
-        sync();
+  const fetchAudit = useCallback(async (): Promise<void> => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const response = await fetch('/api/admin/partner-audit', { cache: 'no-store' });
+      const data = (await response.json()) as PartnerAuditSnapshot & { readonly error?: string };
+      if (!response.ok) {
+        throw new Error(
+          data.error ||
+            (isEnglish
+              ? 'Unable to load partner financial audit.'
+              : 'Gagal memuat audit keuangan mitra.'),
+        );
       }
-    };
+      setAudit(data);
+    } catch (err: unknown) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : isEnglish
+            ? 'Unable to load partner financial audit.'
+            : 'Gagal memuat audit keuangan mitra.',
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isEnglish]);
 
-    window.addEventListener(PARTNER_LISTINGS_UPDATED_EVENT, sync);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      window.removeEventListener(PARTNER_LISTINGS_UPDATED_EVENT, sync);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
-
-  const partnerSummaries = useMemo(
-    () =>
-      computePartnerFinancialSummaries(
-        IMMUTABLE_PARTNER_LEDGER_ENTRIES,
-        DEMO_PARTNER_PROFILES,
-        listings,
-      ),
-    [listings],
-  );
+  useEffect(() => {
+    if (!initialAudit) {
+      void fetchAudit();
+    }
+  }, [fetchAudit, initialAudit]);
 
   const filteredSummaries = useMemo(
     () =>
       partnerFilter === 'all'
-        ? partnerSummaries
-        : partnerSummaries.filter((item) => item.partnerId === partnerFilter),
-    [partnerFilter, partnerSummaries],
+        ? audit.summaries
+        : audit.summaries.filter((item) => item.partnerId === partnerFilter),
+    [audit.summaries, partnerFilter],
   );
 
   const filteredLedger = useMemo(
     () =>
-      IMMUTABLE_PARTNER_LEDGER_ENTRIES.filter((entry) => {
+      audit.ledger.filter((entry) => {
         if (partnerFilter !== 'all' && entry.partnerId !== partnerFilter) return false;
         if (statusFilter !== 'all' && entry.settlementStatus !== statusFilter) return false;
         return true;
       }),
-    [partnerFilter, statusFilter],
+    [audit.ledger, partnerFilter, statusFilter],
   );
 
   const totals = useMemo(
@@ -123,12 +140,28 @@ export function PartnerFinancialAuditPanel(): ReactElement {
     URL.revokeObjectURL(url);
   };
 
+  const statusBadgeLabel = isLoading
+    ? isEnglish
+      ? 'Syncing…'
+      : 'Memuat…'
+    : audit.hasTransactions
+      ? 'Live · Supabase'
+      : isEnglish
+        ? 'No Transactions Yet'
+        : 'Belum Ada Transaksi';
+
+  const statusBadgeClass = isLoading
+    ? 'vt-badge-simulated'
+    : audit.hasTransactions
+      ? 'vt-badge-live'
+      : 'vt-badge-sample';
+
   return (
     <section
       aria-labelledby="admin-partner-audit-heading"
       className="box-border w-full max-w-full min-w-0 space-y-5 rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-6"
     >
-      {/* Header + Tamper-Evident Lock Badges + Actions */}
+      {/* Header + Tamper-Evident Lock Badges + Read-Only Filters & CSV Export */}
       <div className="flex flex-col gap-4 border-b border-default pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -140,7 +173,7 @@ export function PartnerFinancialAuditPanel(): ReactElement {
               <Lock className="h-3 w-3 text-accent-cta" aria-hidden="true" />
               <span>Immutable Ledger · Read-Only</span>
             </span>
-            <span className="vt-badge-simulated">Simulated / Demo</span>
+            <span className={statusBadgeClass}>{statusBadgeLabel}</span>
           </div>
           <h2
             id="admin-partner-audit-heading"
@@ -152,8 +185,8 @@ export function PartnerFinancialAuditPanel(): ReactElement {
           </h2>
           <p className="max-w-[68ch] text-xs leading-relaxed text-secondary sm:text-sm">
             {isEnglish
-              ? 'Tamper-evident read-only view of partner gross sales, ViciTech platform fees, pending escrow holds, and settled payouts. Manual balance overrides are disabled.'
-              : 'Tampilan audit hanya-baca untuk penjualan kotor mitra, komisi platform ViciTech, dana escrow tertahan, dan pencairan bersih. Perubahan saldo manual dinonaktifkan.'}
+              ? 'Strictly read-only Supabase audit of partner gross sales, ViciTech platform fees, pending escrow holds, and settled payouts. Inline balance edits and manual overrides are disabled.'
+              : 'Audit hanya-baca dari Supabase untuk penjualan kotor mitra, komisi platform ViciTech, dana escrow tertahan, dan pencairan bersih. Perubahan saldo manual dinonaktifkan.'}
           </p>
         </div>
 
@@ -165,7 +198,7 @@ export function PartnerFinancialAuditPanel(): ReactElement {
             className="min-h-11 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary outline-none focus:border-accent-primary"
           >
             <option value="all">{isEnglish ? 'All Partners' : 'Semua Mitra'}</option>
-            {partnerSummaries.map((p) => (
+            {audit.summaries.map((p) => (
               <option key={p.partnerId} value={p.partnerId}>
                 {p.partnerName}
               </option>
@@ -186,6 +219,16 @@ export function PartnerFinancialAuditPanel(): ReactElement {
 
           <button
             type="button"
+            disabled={isLoading}
+            onClick={() => void fetchAudit()}
+            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+          >
+            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} strokeWidth={1.75} aria-hidden="true" />
+            <span>{isEnglish ? 'Refresh' : 'Muat Ulang'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportCsv}
             className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
           >
@@ -194,6 +237,16 @@ export function PartnerFinancialAuditPanel(): ReactElement {
           </button>
         </div>
       </div>
+
+      {(loadError || audit.warning) && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-950"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <span>{loadError || audit.warning}</span>
+        </div>
+      )}
 
       {/* Ecosystem Read-Only Totals */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -239,97 +292,115 @@ export function PartnerFinancialAuditPanel(): ReactElement {
           </h3>
           <span className="inline-flex items-center gap-1 font-mono text-[11px] text-secondary">
             <ShieldCheck className="h-3.5 w-3.5 text-status-live" aria-hidden="true" />
-            <span>{filteredSummaries.length} {isEnglish ? 'partners audited' : 'mitra diaudit'}</span>
+            <span>
+              {filteredSummaries.length} {isEnglish ? 'partners audited' : 'mitra diaudit'}
+            </span>
           </span>
         </div>
 
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full table-auto text-left text-xs">
-            <thead className="border-b border-default bg-surface text-[11px] font-semibold uppercase tracking-wider text-secondary">
-              <tr>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Partner' : 'Mitra'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Rate' : 'Komisi'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'SKUs' : 'SKU'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Gross Sales' : 'Omzet Kotor'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Platform Fee' : 'Komisi'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Pending Escrow' : 'Escrow'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Settled Payout' : 'Dana Cair'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-default">
-              {filteredSummaries.map((row) => (
-                <tr key={row.partnerId} className="hover:bg-surface/80">
-                  <td className="px-4 py-3">
-                    <span className="flex items-center gap-1.5 font-semibold text-primary">
-                      <span>{row.partnerName}</span>
-                      {row.isVerified && (
-                        <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-accent-cta" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="text-[11px] text-secondary">{row.partnerCity}</span>
-                  </td>
-                  <td className="px-4 py-3 font-mono tabular-nums text-secondary">
-                    {(row.commissionRate * 100).toFixed(1)}%
-                  </td>
-                  <td className="px-4 py-3 font-mono tabular-nums text-primary">
-                    {row.activeListings}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-semibold tabular-nums text-primary">
-                    {formatIdr(row.grossSales)}
-                  </td>
-                  <td className="px-4 py-3 font-mono tabular-nums text-secondary">
-                    {formatIdr(row.platformFee)}
-                  </td>
-                  <td className="px-4 py-3 font-mono tabular-nums text-primary">
-                    {formatIdr(row.pendingEscrow)}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-bold tabular-nums text-primary">
-                    {formatIdr(row.settledPayout)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {filteredSummaries.length === 0 ? (
+          <p className="p-5 text-xs text-secondary sm:text-sm">
+            {isEnglish
+              ? 'No registered partner accounts found in Supabase yet.'
+              : 'Belum ada akun mitra yang terdaftar di Supabase.'}
+          </p>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="w-full table-auto text-left text-xs">
+                <thead className="border-b border-default bg-surface text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Partner' : 'Mitra'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Rate' : 'Komisi'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'SKUs' : 'SKU'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Gross Sales' : 'Omzet Kotor'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Platform Fee' : 'Komisi'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Pending Escrow' : 'Escrow'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Settled Payout' : 'Dana Cair'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-default">
+                  {filteredSummaries.map((row) => (
+                    <tr key={row.partnerId} className="hover:bg-surface/80">
+                      <td className="px-4 py-3">
+                        <span className="flex items-center gap-1.5 font-semibold text-primary">
+                          <span>{row.partnerName}</span>
+                          {row.isVerified && (
+                            <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-accent-cta" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="text-[11px] text-secondary">{row.partnerCity}</span>
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-secondary">
+                        {(row.commissionRate * 100).toFixed(1)}%
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-primary">
+                        {row.activeListings}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-semibold tabular-nums text-primary">
+                        {formatIdr(row.grossSales)}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-secondary">
+                        {formatIdr(row.platformFee)}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-primary">
+                        {formatIdr(row.pendingEscrow)}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold tabular-nums text-primary">
+                        {formatIdr(row.settledPayout)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-        <ul className="divide-y divide-default lg:hidden">
-          {filteredSummaries.map((row) => (
-            <li key={row.partnerId} className="space-y-2.5 p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 font-semibold text-primary">
-                    <span className="truncate">{row.partnerName}</span>
-                    {row.isVerified && (
-                      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-accent-cta" aria-hidden="true" />
-                    )}
-                  </p>
-                  <p className="text-[11px] text-secondary">
-                    {row.partnerCity} · {(row.commissionRate * 100).toFixed(1)}% fee · {row.activeListings} SKU
-                  </p>
-                </div>
-                <span className="vt-badge-simulated shrink-0">Read-Only</span>
-              </div>
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Gross' : 'Kotor'}</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-primary">{formatIdr(row.grossSales)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Fee' : 'Komisi'}</dt>
-                  <dd className="font-mono tabular-nums text-secondary">{formatIdr(row.platformFee)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Escrow' : 'Escrow'}</dt>
-                  <dd className="font-mono tabular-nums text-primary">{formatIdr(row.pendingEscrow)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Settled' : 'Cair'}</dt>
-                  <dd className="font-mono font-bold tabular-nums text-primary">{formatIdr(row.settledPayout)}</dd>
-                </div>
-              </dl>
-            </li>
-          ))}
-        </ul>
+            <ul className="divide-y divide-default lg:hidden">
+              {filteredSummaries.map((row) => (
+                <li key={row.partnerId} className="space-y-2.5 p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 font-semibold text-primary">
+                        <span className="truncate">{row.partnerName}</span>
+                        {row.isVerified && (
+                          <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-accent-cta" aria-hidden="true" />
+                        )}
+                      </p>
+                      <p className="text-[11px] text-secondary">
+                        {row.partnerCity} · {(row.commissionRate * 100).toFixed(1)}% fee · {row.activeListings} SKU
+                      </p>
+                    </div>
+                    <span className={row.transactionCount > 0 ? 'vt-badge-live shrink-0' : 'vt-badge-sample shrink-0'}>
+                      {row.transactionCount > 0
+                        ? 'Live'
+                        : isEnglish
+                          ? 'No Tx Yet'
+                          : 'Belum Ada Tx'}
+                    </span>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Gross' : 'Kotor'}</dt>
+                      <dd className="font-mono font-semibold tabular-nums text-primary">{formatIdr(row.grossSales)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Fee' : 'Komisi'}</dt>
+                      <dd className="font-mono tabular-nums text-secondary">{formatIdr(row.platformFee)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Escrow' : 'Escrow'}</dt>
+                      <dd className="font-mono tabular-nums text-primary">{formatIdr(row.pendingEscrow)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] uppercase text-secondary">{isEnglish ? 'Settled' : 'Cair'}</dt>
+                      <dd className="font-mono font-bold tabular-nums text-primary">{formatIdr(row.settledPayout)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
       {/* Immutable Ledger Entries: Desktop Table + Mobile Stacked Cards */}
@@ -338,90 +409,100 @@ export function PartnerFinancialAuditPanel(): ReactElement {
           <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
             {isEnglish ? 'Immutable Transaction Ledger' : 'Buku Besar Transaksi (Tak Dapat Diubah)'}
           </h3>
-          <span className="font-mono text-[11px] text-secondary">
+          <span className="font-mono text-[11px] tabular-nums text-secondary">
             {filteredLedger.length} {isEnglish ? 'entries' : 'entri'}
           </span>
         </div>
 
-        <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full table-auto text-left text-xs">
-            <thead className="border-b border-default bg-surface text-[11px] font-semibold uppercase tracking-wider text-secondary">
-              <tr>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Ledger & Hash' : 'ID & Hash Audit'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Partner' : 'Mitra'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Order & Listing' : 'Order & Produk'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Gross' : 'Kotor'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Fee' : 'Komisi'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Net Payout' : 'Hak Mitra'}</th>
-                <th scope="col" className="px-4 py-3">{isEnglish ? 'Status' : 'Status'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-default">
+        {filteredLedger.length === 0 ? (
+          <div className="p-5 text-xs text-secondary sm:text-sm">
+            {isEnglish
+              ? 'No Transactions Yet — orders containing Partner listings from /market will populate this read-only audit ledger automatically.'
+              : 'Belum Ada Transaksi — pesanan dari produk mitra di /market akan tercatat otomatis di buku besar audit hanya-baca ini.'}
+          </div>
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto lg:block">
+              <table className="w-full table-auto text-left text-xs">
+                <thead className="border-b border-default bg-surface text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Ledger & Hash' : 'ID & Hash Audit'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Partner' : 'Mitra'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Order & Listing' : 'Order & Produk'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Gross' : 'Kotor'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Fee' : 'Komisi'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Net Payout' : 'Hak Mitra'}</th>
+                    <th scope="col" className="px-4 py-3">{isEnglish ? 'Status' : 'Status'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-default">
+                  {filteredLedger.map((entry) => {
+                    const badge = settlementBadge(entry.settlementStatus, isEnglish);
+                    return (
+                      <tr key={entry.id} className="hover:bg-surface/80">
+                        <td className="px-4 py-3">
+                          <span className="block font-mono font-bold text-primary">{entry.id}</span>
+                          <span className="block font-mono text-[10px] text-secondary">{entry.auditHash}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="block font-medium text-primary">{entry.partnerName}</span>
+                          <span className="text-[11px] text-secondary">{entry.partnerCity}</span>
+                        </td>
+                        <td className="max-w-[260px] px-4 py-3">
+                          <span className="block font-mono text-[11px] font-semibold text-primary">
+                            {entry.orderRef}
+                          </span>
+                          <span className="block truncate text-secondary">{entry.productTitle}</span>
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-primary">
+                          {formatIdr(entry.grossAmount)}
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-secondary">
+                          {formatIdr(entry.platformFee)}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold tabular-nums text-primary">
+                          {formatIdr(entry.netPartnerAmount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={badge.cls}>{badge.label}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="divide-y divide-default lg:hidden">
               {filteredLedger.map((entry) => {
                 const badge = settlementBadge(entry.settlementStatus, isEnglish);
                 return (
-                  <tr key={entry.id} className="hover:bg-surface/80">
-                    <td className="px-4 py-3">
-                      <span className="block font-mono font-bold text-primary">{entry.id}</span>
-                      <span className="block font-mono text-[10px] text-secondary">{entry.auditHash}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="block font-medium text-primary">{entry.partnerName}</span>
-                      <span className="text-[11px] text-secondary">{entry.partnerCity}</span>
-                    </td>
-                    <td className="max-w-[260px] px-4 py-3">
-                      <span className="block font-mono text-[11px] font-semibold text-primary">
-                        {entry.orderRef}
-                      </span>
-                      <span className="block truncate text-secondary">{entry.productTitle}</span>
-                    </td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-primary">
-                      {formatIdr(entry.grossAmount)}
-                    </td>
-                    <td className="px-4 py-3 font-mono tabular-nums text-secondary">
-                      {formatIdr(entry.platformFee)}
-                    </td>
-                    <td className="px-4 py-3 font-mono font-bold tabular-nums text-primary">
-                      {formatIdr(entry.netPartnerAmount)}
-                    </td>
-                    <td className="px-4 py-3">
+                  <li key={entry.id} className="space-y-2 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-primary">{entry.id}</span>
                       <span className={badge.cls}>{badge.label}</span>
-                    </td>
-                  </tr>
+                    </div>
+                    <p className="text-xs font-semibold text-primary">{entry.partnerName}</p>
+                    <p className="break-words text-xs text-secondary">
+                      {entry.orderRef} · {entry.productTitle}
+                    </p>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1 font-mono text-xs tabular-nums">
+                      <span className="text-primary">
+                        {isEnglish ? 'Net' : 'Bersih'}: <strong>{formatIdr(entry.netPartnerAmount)}</strong>
+                      </span>
+                      <span className="text-[11px] text-secondary">
+                        {isEnglish ? 'Fee' : 'Komisi'}: {formatIdr(entry.platformFee)}
+                      </span>
+                    </div>
+                    <p className="font-mono text-[10px] text-secondary">
+                      {formatLedgerDate(entry.recordedAt, isEnglish)} · {entry.auditHash}
+                    </p>
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-
-        <ul className="divide-y divide-default lg:hidden">
-          {filteredLedger.map((entry) => {
-            const badge = settlementBadge(entry.settlementStatus, isEnglish);
-            return (
-              <li key={entry.id} className="space-y-2 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-primary">{entry.id}</span>
-                  <span className={badge.cls}>{badge.label}</span>
-                </div>
-                <p className="text-xs font-semibold text-primary">{entry.partnerName}</p>
-                <p className="break-words text-xs text-secondary">
-                  {entry.orderRef} · {entry.productTitle}
-                </p>
-                <div className="flex flex-wrap items-baseline justify-between gap-2 pt-1 font-mono text-xs tabular-nums">
-                  <span className="text-primary">
-                    {isEnglish ? 'Net' : 'Bersih'}: <strong>{formatIdr(entry.netPartnerAmount)}</strong>
-                  </span>
-                  <span className="text-[11px] text-secondary">
-                    {isEnglish ? 'Fee' : 'Komisi'}: {formatIdr(entry.platformFee)}
-                  </span>
-                </div>
-                <p className="font-mono text-[10px] text-secondary">
-                  {formatLedgerDate(entry.recordedAt, isEnglish)} · {entry.auditHash}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+            </ul>
+          </>
+        )}
       </div>
     </section>
   );

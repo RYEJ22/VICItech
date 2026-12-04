@@ -15,6 +15,7 @@ import { PartnerFinancialAuditPanel } from '@/components/features/admin/partner-
 import { RevenueLineChart } from '@/components/admin/RevenueLineChart';
 import { getAdminOverviewData } from '@/lib/admin/overview';
 import { formatIdr } from '@/lib/admin/products-validation';
+import { fetchLivePartnerAudit } from '@/lib/partners/partner-audit-server';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +44,10 @@ function qcStatusLabel(status: string): string {
 
 export default async function AdminOverviewPage(): Promise<ReactElement> {
   const supabase = await createClient();
-  const overview = await getAdminOverviewData(supabase);
+  const [overview, partnerAudit] = await Promise.all([
+    getAdminOverviewData(supabase),
+    fetchLivePartnerAudit(supabase, { includeOrders: true }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -255,7 +259,7 @@ export default async function AdminOverviewPage(): Promise<ReactElement> {
       </section>
 
       {/* Read-Only Partner Financial Status Audit */}
-      <PartnerFinancialAuditPanel />
+      <PartnerFinancialAuditPanel initialAudit={partnerAudit} />
 
       {/* Bottom 2-Column Live Feeds */}
       <div className="grid gap-6 xl:grid-cols-2">
