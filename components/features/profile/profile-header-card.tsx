@@ -107,8 +107,10 @@ export function ProfileHeaderCard({
       .map((part) => part.charAt(0).toUpperCase())
       .join('') || 'VT';
 
+  const effectiveAccent =
+    activeStyle.accentColor || profile.accentColor || DEFAULT_PROFILE_ACCENT_COLOR;
   const accentStyle: CSSProperties & Record<`--${string}`, string | number> = {
-    '--profile-accent': profile.accentColor || DEFAULT_PROFILE_ACCENT_COLOR,
+    '--profile-accent': effectiveAccent,
   };
 
   const avatarShapeClass =
@@ -182,7 +184,7 @@ export function ProfileHeaderCard({
             <div className={`relative shrink-0 self-start ${avatarShapeClass} ${styles.avatarWrapper ?? ''}`}>
               <ProfileAvatarFrame
                 visualStyle={activeStyle}
-                accentColor={profile.accentColor}
+                accentColor={effectiveAccent}
                 size="xl"
                 sizeClassName="h-24 w-24 sm:h-28 sm:w-28"
               >

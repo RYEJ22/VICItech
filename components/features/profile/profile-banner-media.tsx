@@ -134,19 +134,27 @@ export function ProfileBannerMedia({
       }
     }
 
-    // Preserve uploaded Supabase image banner when user has default visual preset
-    const fallbackUploadedBanner = bannerUrl?.trim() ?? '';
+    // Preserve persisted Supabase banner (preset or uploaded image) when visual preset is default
+    const fallbackSavedBanner = bannerUrl?.trim() ?? '';
     if (
       visualStyle.bannerId === 'preset:alabaster-grid' &&
-      fallbackUploadedBanner &&
-      !isPresetBannerValue(fallbackUploadedBanner) &&
-      isValidImageBannerUrl(fallbackUploadedBanner)
+      fallbackSavedBanner &&
+      fallbackSavedBanner !== 'preset:alabaster-grid'
     ) {
-      return {
-        kind: 'image' as const,
-        src: fallbackUploadedBanner,
-        positionClass,
-      };
+      if (isPresetBannerValue(fallbackSavedBanner)) {
+        return {
+          kind: 'preset' as const,
+          presetId: fallbackSavedBanner.slice('preset:'.length) as ProfileBannerPresetId,
+          positionClass,
+        };
+      }
+      if (isValidImageBannerUrl(fallbackSavedBanner)) {
+        return {
+          kind: 'image' as const,
+          src: fallbackSavedBanner,
+          positionClass,
+        };
+      }
     }
 
     return {

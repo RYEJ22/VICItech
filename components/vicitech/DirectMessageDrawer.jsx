@@ -18,6 +18,15 @@ import { ChatMediaPicker } from "@/components/chat/ChatMediaPicker";
 import { ChatGifImage } from "@/components/chat/ChatGifImage";
 import { ViciTechStickerGraphic } from "@/components/chat/ViciTechStickerGraphic";
 import { ProfileAvatarFrame } from "@/components/features/profile/profile-avatar-frame";
+import { ProfileIdentityBadges } from "@/components/features/profile/profile-identity-badges";
+import {
+  DEFAULT_PROFILE_VISUAL_STYLE,
+  PROFILE_STYLE_UPDATED_EVENT,
+} from "@/lib/profile/profile-customization";
+import {
+  resolveProfileVisualStyleFromRow,
+  seedProfileVisualStyleCache,
+} from "@/lib/profile/profile-visual-style-service";
 import pickerStyles from "@/components/chat/chat-media-picker.module.css";
 import {
   MEDIA_ACCEPT_ATTRIBUTE,
@@ -35,6 +44,57 @@ const MediaLightbox = dynamic(
 const DM_PAGE_SIZE = 25;
 const INBOX_FETCH_LIMIT = 120;
 const DM_COLUMNS = "id, sender_id, receiver_id, content, media_urls, media_type, is_read, created_at";
+const DM_PROFILE_COLUMNS =
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, settings";
+const DM_PROFILE_BASE_COLUMNS =
+  "id, username, display_name, full_name, avatar_url, bio";
+
+function isMissingProfileColumn(error) {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    /column .* does not exist|could not find .* column .* schema cache/i.test(error.message || "")
+  );
+}
+
+function seedDmProfileStyle(row) {
+  if (!row?.id) return;
+  seedProfileVisualStyleCache(
+    row.id,
+    resolveProfileVisualStyleFromRow(row, { allowLocalFallback: false }),
+  );
+}
+
+async function selectDmProfileSingle(supabase, column, value) {
+  const res = await supabase
+    .from("profiles")
+    .select(DM_PROFILE_COLUMNS)
+    .eq(column, value)
+    .maybeSingle();
+  if (res.error && isMissingProfileColumn(res.error)) {
+    return supabase
+      .from("profiles")
+      .select(DM_PROFILE_BASE_COLUMNS)
+      .eq(column, value)
+      .maybeSingle();
+  }
+  return res;
+}
+
+async function selectDmProfilesIn(supabase, ids) {
+  const res = await supabase
+    .from("profiles")
+    .select(DM_PROFILE_COLUMNS)
+    .in("id", ids);
+  if (res.error && isMissingProfileColumn(res.error)) {
+    return supabase
+      .from("profiles")
+      .select(DM_PROFILE_BASE_COLUMNS)
+      .in("id", ids);
+  }
+  return res;
+}
 
 function displayName(profile, isEnglish = false) {
   return (
@@ -256,12 +316,9 @@ export default function DirectMessageDrawer({
       return [nextItem, ...current.filter((item) => item.userId !== otherId)];
     });
     if (!profilesRef.current[otherId]) {
-      const { data: participant } = await supabase
-        .from("profiles")
-        .select("id, username, display_name, full_name, avatar_url, bio")
-        .eq("id", otherId)
-        .maybeSingle();
+      const { data: participant } = await selectDmProfileSingle(supabase, "id", otherId);
       if (participant?.id) {
+        seedDmProfileStyle(participant);
         setProfiles((current) => ({ ...current, [participant.id]: participant }));
       }
     }
@@ -282,11 +339,7 @@ export default function DirectMessageDrawer({
         { data: ownProfile, error: ownProfileError },
         { data: rows, error: messagesError },
       ] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("id, username, display_name, full_name, avatar_url, bio")
-          .eq("id", currentUserId)
-          .maybeSingle(),
+        selectDmProfileSingle(supabase, "id", currentUserId),
         supabase
           .from("direct_messages")
           .select(DM_COLUMNS)
@@ -297,7 +350,10 @@ export default function DirectMessageDrawer({
 
       if (ownProfileError) throw new Error(`Gagal memuat profil Anda: ${ownProfileError.message}`);
       setProfileReady(Boolean(ownProfile));
-      if (ownProfile) setProfiles((current) => ({ ...current, [ownProfile.id]: ownProfile }));
+      if (ownProfile) {
+        seedDmProfileStyle(ownProfile);
+        setProfiles((current) => ({ ...current, [ownProfile.id]: ownProfile }));
+      }
       if (!ownProfile) {
         setConversations([]);
         setIsLoading(false);
@@ -321,11 +377,14 @@ export default function DirectMessageDrawer({
       setConversations(nextConversations);
       const participantIds = nextConversations.map((item) => item.userId).filter(Boolean);
       if (participantIds.length) {
-        const { data: participants, error: participantsError } = await supabase
-          .from("profiles")
-          .select("id, username, display_name, full_name, avatar_url, bio")
-          .in("id", participantIds);
+        const { data: participants, error: participantsError } = await selectDmProfilesIn(
+          supabase,
+          participantIds,
+        );
         if (participantsError) throw new Error(`Gagal memuat profil lawan bicara: ${participantsError.message}`);
+        for (const participant of participants || []) {
+          seedDmProfileStyle(participant);
+        }
         setProfiles((current) => ({
           ...current,
           ...Object.fromEntries((participants || []).filter((profile) => profile?.id).map((profile) => [profile.id, profile])),
@@ -448,15 +507,11 @@ export default function DirectMessageDrawer({
     }
 
     let active = true;
-    const baseQuery = client
-      .from("profiles")
-      .select("id, username, display_name, full_name, avatar_url, bio");
-    const targetQuery = trimmedUsername
-      ? baseQuery.eq("username", trimmedUsername)
-      : baseQuery.eq("id", trimmedPeerId);
+    const targetRequest = trimmedUsername
+      ? selectDmProfileSingle(client, "username", trimmedUsername)
+      : selectDmProfileSingle(client, "id", trimmedPeerId);
 
-    targetQuery
-      .maybeSingle()
+    targetRequest
       .then(({ data, error: targetError }) => {
         if (!active) return;
         if (targetError) {
@@ -471,6 +526,7 @@ export default function DirectMessageDrawer({
           setError("Anda tidak dapat memulai percakapan dengan akun sendiri.");
           return;
         }
+        seedDmProfileStyle(data);
         setProfiles((current) => ({ ...current, [data.id]: data }));
         setSelectedId(data.id);
       })
@@ -479,6 +535,36 @@ export default function DirectMessageDrawer({
       });
     return () => { active = false; };
   }, [client, userId, initialUsername, initialPeerId, profileReady]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleStyleUpdated = (event) => {
+      if (!(event instanceof CustomEvent) || !event.detail || typeof event.detail !== "object") return;
+      const targetUserId = typeof event.detail.userId === "string" ? event.detail.userId.trim() : "";
+      if (!targetUserId || !event.detail.style) return;
+      setProfiles((current) => {
+        const existing = current[targetUserId];
+        if (!existing) return current;
+        const existingSettings =
+          existing.settings && typeof existing.settings === "object" && !Array.isArray(existing.settings)
+            ? existing.settings
+            : {};
+        return {
+          ...current,
+          [targetUserId]: {
+            ...existing,
+            accent_color: event.detail.style.accentColor || existing.accent_color,
+            settings: {
+              ...existingSettings,
+              profileVisualStyle: event.detail.style,
+            },
+          },
+        };
+      });
+    };
+    window.addEventListener(PROFILE_STYLE_UPDATED_EVENT, handleStyleUpdated);
+    return () => window.removeEventListener(PROFILE_STYLE_UPDATED_EVENT, handleStyleUpdated);
+  }, []);
 
   useEffect(() => {
     setPendingAttachments((current) => {
@@ -850,6 +936,13 @@ export default function DirectMessageDrawer({
     );
   }
 
+  const selectedProfileVisualStyle = selectedProfile
+    ? resolveProfileVisualStyleFromRow(selectedProfile, {
+        allowLocalFallback: selectedProfile.id === userId,
+        userId: selectedProfile.id,
+      })
+    : DEFAULT_PROFILE_VISUAL_STYLE;
+
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col overflow-hidden px-2 pb-2 pt-1 sm:px-4 sm:pb-3 md:px-6 md:pb-4">
       <section className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface shadow-sm md:flex-row">
@@ -884,9 +977,20 @@ export default function DirectMessageDrawer({
             ) : conversations.length ? conversations.map((item) => {
               const profile = profiles[item?.userId];
               if (!item?.userId || !profile) return null;
+              const participantStyle = resolveProfileVisualStyleFromRow(profile, {
+                allowLocalFallback: item.userId === userId,
+                userId: item.userId,
+              });
               return (
                 <button key={item.userId} type="button" aria-current={selectedId === item.userId ? "true" : undefined} onClick={() => setSelectedId(item.userId)} className={`flex min-h-11 w-full items-center gap-3 rounded-xl p-3 text-left transition-colors ${selectedId === item.userId ? "bg-accent-subtle ring-1 ring-accent-primary/25" : "hover:bg-subtle"}`}>
-                  <ProfileAvatarFrame userId={item.userId} size="md" sizeClassName="h-11 w-11">
+                  <ProfileAvatarFrame
+                    userId={item.userId}
+                    visualStyle={participantStyle}
+                    accentColor={profile.accent_color}
+                    allowLocalFallback={item.userId === userId}
+                    size="md"
+                    sizeClassName="h-11 w-11"
+                  >
                     {profile.avatar_url ? <img src={profile.avatar_url} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <span className="grid h-full w-full place-items-center bg-accent-subtle text-sm font-semibold text-accent-hover">{profileInitial(profile, isEnglish)}</span>}
                   </ProfileAvatarFrame>
                   <span className="min-w-0 flex-1">
@@ -919,24 +1023,52 @@ export default function DirectMessageDrawer({
                 {selectedProfile.username ? (
                   <Link
                     href={`/profile/${encodeURIComponent(selectedProfile.username)}`}
-                    className="flex min-w-0 items-center gap-3 rounded-lg transition-colors hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg transition-colors hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
                   >
-                    <ProfileAvatarFrame userId={selectedProfile.id} size="md" sizeClassName="h-11 w-11">
+                    <ProfileAvatarFrame
+                      userId={selectedProfile.id}
+                      visualStyle={selectedProfileVisualStyle}
+                      accentColor={selectedProfile.accent_color}
+                      allowLocalFallback={selectedProfile.id === userId}
+                      size="md"
+                      sizeClassName="h-11 w-11"
+                    >
                       {selectedProfile.avatar_url ? <img src={selectedProfile.avatar_url} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <span className="grid h-full w-full place-items-center bg-accent-subtle font-semibold text-accent-hover">{profileInitial(selectedProfile, isEnglish)}</span>}
                     </ProfileAvatarFrame>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-primary hover:text-accent-cta">{displayName(selectedProfile, isEnglish)}</span>
-                      <span className="block font-mono text-xs text-secondary">@{selectedProfile.username}</span>
+                      <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="truncate font-mono text-xs text-secondary">@{selectedProfile.username}</span>
+                        <ProfileIdentityBadges
+                          visualStyle={selectedProfileVisualStyle}
+                          accentColor={selectedProfile.accent_color}
+                          compact
+                        />
+                      </span>
                     </span>
                   </Link>
                 ) : (
                   <>
-                    <ProfileAvatarFrame userId={selectedProfile.id} size="md" sizeClassName="h-11 w-11">
+                    <ProfileAvatarFrame
+                      userId={selectedProfile.id}
+                      visualStyle={selectedProfileVisualStyle}
+                      accentColor={selectedProfile.accent_color}
+                      allowLocalFallback={selectedProfile.id === userId}
+                      size="md"
+                      sizeClassName="h-11 w-11"
+                    >
                       {selectedProfile.avatar_url ? <img src={selectedProfile.avatar_url} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <span className="grid h-full w-full place-items-center bg-accent-subtle font-semibold text-accent-hover">{profileInitial(selectedProfile, isEnglish)}</span>}
                     </ProfileAvatarFrame>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-primary">{displayName(selectedProfile, isEnglish)}</span>
-                      <span className="block text-xs text-secondary">@{isEnglish ? "member" : "anggota"}</span>
+                      <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-xs text-secondary">@{isEnglish ? "member" : "anggota"}</span>
+                        <ProfileIdentityBadges
+                          visualStyle={selectedProfileVisualStyle}
+                          accentColor={selectedProfile.accent_color}
+                          compact
+                        />
+                      </span>
                     </span>
                   </>
                 )}

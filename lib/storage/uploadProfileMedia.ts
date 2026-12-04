@@ -4,6 +4,12 @@ import { formatMediaFileSize, sanitizeMediaFileName } from './uploadMedia';
 export const PROFILE_MEDIA_BUCKET = 'profile-media' as const;
 export const FALLBACK_PROFILE_MEDIA_BUCKET = 'post-media' as const;
 export const MAX_PROFILE_MEDIA_BYTES = 3 * 1024 * 1024;
+export const MAX_PROFILE_VIDEO_BANNER_BYTES = 15 * 1024 * 1024;
+
+export const ALLOWED_PROFILE_VIDEO_MIMES = [
+  'video/mp4',
+  'video/webm',
+] as const;
 
 export const ALLOWED_PROFILE_IMAGE_MIMES = [
   'image/jpeg',
@@ -217,4 +223,74 @@ export async function uploadProfileMediaFile({
   }
 
   throw new Error(`Gagal mengunggah gambar ke Storage: ${primaryUpload.error.message}`);
+}
+
+export interface UploadedProfileVideoBanner {
+  readonly url: string;
+  readonly path: string;
+  readonly bucket: typeof FALLBACK_PROFILE_MEDIA_BUCKET;
+}
+
+/**
+ * Uploads a user's profile video banner (.mp4 / .webm) to the existing public `post-media`
+ * bucket under `${userId}/profile-banner/...` so other users can stream it on public profile views.
+ */
+export async function uploadProfileVideoBannerFile({
+  file,
+  userId,
+}: {
+  readonly file: File;
+  readonly userId: string;
+}): Promise<UploadedProfileVideoBanner> {
+  if (!isSupabaseAuthConfigured) {
+    throw new Error('Konfigurasi Supabase belum aktif untuk mengunggah video banner.');
+  }
+
+  const cleanUserId = userId.trim();
+  if (!cleanUserId) {
+    throw new Error('Silakan masuk terlebih dahulu untuk mengunggah video banner.');
+  }
+
+  const normalizedMime = file.type.toLowerCase().trim();
+  if (!(ALLOWED_PROFILE_VIDEO_MIMES as readonly string[]).includes(normalizedMime)) {
+    throw new Error('Format video tidak didukung. Pilih file .mp4 atau .webm.');
+  }
+  if (file.size <= 0) {
+    throw new Error('File video kosong dan tidak dapat diunggah.');
+  }
+  if (file.size > MAX_PROFILE_VIDEO_BANNER_BYTES) {
+    throw new Error(
+      `Ukuran "${file.name}" (${formatMediaFileSize(file.size)}) melebihi batas maksimal 15 MB.`,
+    );
+  }
+
+  const extension = normalizedMime === 'video/webm' ? 'webm' : 'mp4';
+  const sanitizedName = sanitizeMediaFileName(file.name, extension);
+  const shortId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Date.now().toString(36);
+  const objectPath = `${cleanUserId}/profile-banner/${Date.now()}-${shortId}-${sanitizedName}`;
+
+  const supabase = getSupabaseBrowserClient();
+  const { error: uploadError } = await supabase.storage
+    .from(FALLBACK_PROFILE_MEDIA_BUCKET)
+    .upload(objectPath, file, {
+      contentType: normalizedMime,
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw new Error(`Gagal mengunggah video banner ke Storage: ${uploadError.message}`);
+  }
+
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from(FALLBACK_PROFILE_MEDIA_BUCKET).getPublicUrl(objectPath);
+
+  return {
+    url: publicUrl,
+    path: objectPath,
+    bucket: FALLBACK_PROFILE_MEDIA_BUCKET,
+  };
 }

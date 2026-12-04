@@ -46,6 +46,7 @@ import { saveProfileVisualStyleToProfile } from '@/lib/profile/profile-visual-st
 import {
   PROFILE_MEDIA_ACCEPT,
   uploadProfileMediaFile,
+  uploadProfileVideoBannerFile,
 } from '@/lib/storage/uploadProfileMedia';
 import { BannerGridSelector } from './banner-grid-selector';
 import { ProfileAvatarFrame } from './profile-avatar-frame';
@@ -162,18 +163,17 @@ export function ProfileCustomizationTab({
       };
       setDraft(nextDraft);
 
-      let savedVisual = visualDraft;
+      let pendingVisual = visualDraft;
       if (kind === 'banner') {
-        const updatedVisual: ProfileVisualCustomization = {
+        pendingVisual = {
           ...visualDraft,
           bannerKind: 'image',
           bannerId: 'custom-image',
           imageUrl: uploaded.url,
+          accentColor: nextDraft.accentColor,
         };
         hasEditedVisualRef.current = true;
-        setVisualDraft(updatedVisual);
-        savedVisual = saveProfileVisualStyle(userId, updatedVisual).saved;
-        onVisualStyleSaved?.(savedVisual);
+        setVisualDraft(pendingVisual);
       }
 
       const saveRes = await saveProfileCustomization(userId, nextDraft);
@@ -182,11 +182,14 @@ export function ProfileCustomizationTab({
         return;
       }
       if (kind === 'banner') {
-        const styleResult = await saveProfileVisualStyleToProfile(userId, savedVisual);
+        const styleResult = await saveProfileVisualStyleToProfile(userId, pendingVisual);
         if (!styleResult.ok) {
           setFormError(styleResult.error);
           return;
         }
+        saveProfileVisualStyle(userId, styleResult.style);
+        setVisualDraft(styleResult.style);
+        onVisualStyleSaved?.(styleResult.style);
       }
 
       setDraft({
@@ -274,21 +277,38 @@ export function ProfileCustomizationTab({
     setUploadingVideo(true);
     try {
       const prepared = await prepareLocalVideoBannerFile(file);
+      let resolvedVideoUrl = prepared.videoUrl;
+      let uploadedToPublicStorage = false;
+
+      if (isSupabaseAuthConfigured) {
+        try {
+          const uploadedVideo = await uploadProfileVideoBannerFile({ file, userId });
+          resolvedVideoUrl = uploadedVideo.url;
+          uploadedToPublicStorage = true;
+        } catch {
+          // Fall back gracefully to local preview + extracted static poster if storage upload fails
+        }
+      }
+
       updateVisualDraft((prev) => ({
         ...prev,
         bannerKind: 'video',
         bannerId: 'custom-video',
-        videoUrl: prepared.videoUrl,
+        videoUrl: resolvedVideoUrl,
         videoPosterUrl: prepared.posterUrl,
       }));
       setUploadNotice(
-        prepared.oversizedForStorage
+        uploadedToPublicStorage
           ? isEnglish
-            ? 'Video banner preview is playing now. Files over 2.5 MB fall back to their extracted static thumbnail after page reload.'
-            : 'Video banner langsung diputar. File di atas 2,5 MB akan otomatis memakai bingkai thumbnail statis setelah halaman dimuat ulang.'
-          : isEnglish
-            ? 'Local .mp4/.webm video banner ready—click Save Changes to persist.'
-            : 'Video banner .mp4/.webm siap—klik Simpan Perubahan untuk menyimpan.',
+            ? 'Video banner uploaded for public profile visibility—click Save Changes to publish.'
+            : 'Video banner berhasil diunggah agar terlihat oleh pengguna lain—klik Simpan Perubahan untuk menerbitkan.'
+          : prepared.oversizedForStorage
+            ? isEnglish
+              ? 'Video banner preview is playing locally. Other viewers will see the extracted static thumbnail until storage upload succeeds.'
+              : 'Pratinjau video banner aktif secara lokal. Pengunjung lain akan melihat bingkai thumbnail statis hingga unggahan Storage tersedia.'
+            : isEnglish
+              ? 'Local .mp4/.webm video banner ready—click Save Changes to persist.'
+              : 'Video banner .mp4/.webm siap—klik Simpan Perubahan untuk menyimpan.',
       );
     } catch (videoErr: unknown) {
       setFormError(
@@ -365,14 +385,15 @@ export function ProfileCustomizationTab({
 
     setIsSaving(true);
     try {
-      const { saved: savedVisual, strippedInlineVideo } = saveProfileVisualStyle(userId, {
+      const nextVisual: ProfileVisualCustomization = {
         ...visualDraft,
         accentColor: validation.normalized.accentColor,
-      });
-      onVisualStyleSaved?.(savedVisual);
-      hasEditedVisualRef.current = false;
+      };
 
       if (!isSupabaseAuthConfigured) {
+        const { saved: savedVisual } = saveProfileVisualStyle(userId, nextVisual);
+        onVisualStyleSaved?.(savedVisual);
+        hasEditedVisualRef.current = false;
         const localUpdated: UnifiedProfile = {
           ...profile,
           username: validation.normalized.username,
@@ -396,11 +417,15 @@ export function ProfileCustomizationTab({
         setFormError(result.error);
         return;
       }
-      const styleResult = await saveProfileVisualStyleToProfile(userId, savedVisual);
+      const styleResult = await saveProfileVisualStyleToProfile(userId, nextVisual);
       if (!styleResult.ok) {
         setFormError(styleResult.error);
         return;
       }
+      const { strippedInlineVideo } = saveProfileVisualStyle(userId, styleResult.style);
+      setVisualDraft(styleResult.style);
+      onVisualStyleSaved?.(styleResult.style);
+      hasEditedVisualRef.current = false;
       setDraft({
         username: result.profile.username,
         displayName: result.profile.displayName,
@@ -414,11 +439,12 @@ export function ProfileCustomizationTab({
       const baseMsg = isEnglish
         ? 'Profile and visual customization saved.'
         : 'Perubahan profil dan kustomisasi berhasil disimpan.';
-      const quotaNote = strippedInlineVideo
-        ? isEnglish
-          ? ' (Large video kept static thumbnail fallback.)'
-          : ' (Video besar disimpan dengan bingkai statis.)'
-        : '';
+      const quotaNote =
+        strippedInlineVideo || styleResult.strippedEphemeralVideo
+          ? isEnglish
+            ? ' (Large or local-only video kept its static thumbnail fallback.)'
+            : ' (Video lokal/besar disimpan dengan bingkai thumbnail statis.)'
+          : '';
       onSaved(result.profile, `${baseMsg}${quotaNote}`);
     } finally {
       setIsSaving(false);

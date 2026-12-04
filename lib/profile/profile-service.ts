@@ -1,6 +1,15 @@
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from '@/lib/supabase/client';
 import { fetchOrEnsureUserProfile } from '@/lib/supabase/profile';
 import {
+  DEFAULT_PROFILE_VISUAL_STYLE,
+  loadProfileVisualStyle,
+} from './profile-customization';
+import type { ProfileVisualCustomization } from './profile-customization';
+import {
+  resolveProfileVisualStyleFromRow,
+  seedProfileVisualStyleCache,
+} from './profile-visual-style-service';
+import {
   normalizeProfileRecord,
   validateProfileDraft,
 } from './profile-types';
@@ -19,6 +28,8 @@ import type {
 
 const EXTENDED_PROFILE_COLUMNS =
   'id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, featured_rig, role, created_at, updated_at';
+
+const EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS = `${EXTENDED_PROFILE_COLUMNS}, settings`;
 
 const BASE_PROFILE_COLUMNS =
   'id, username, display_name, full_name, avatar_url, bio, role, updated_at';
@@ -50,7 +61,11 @@ function numVal(rec: Readonly<Record<string, unknown>>, key: string, fallback = 
 
 export async function fetchOwnProfile(
   authUser: { readonly id: string; readonly email?: string | undefined; readonly created_at?: string | undefined; readonly user_metadata?: unknown },
-): Promise<{ readonly profile: UnifiedProfile | null; readonly error: string | null }> {
+): Promise<{
+  readonly profile: UnifiedProfile | null;
+  readonly visualStyle: ProfileVisualCustomization;
+  readonly error: string | null;
+}> {
   if (!isSupabaseAuthConfigured) {
     return {
       profile: normalizeProfileRecord({}, {
@@ -59,57 +74,99 @@ export async function fetchOwnProfile(
         createdAt: authUser.created_at,
         metadata: authUser.user_metadata,
       }),
+      visualStyle: loadProfileVisualStyle(authUser.id),
       error: null,
     };
   }
 
   try {
     const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
-      .select(EXTENDED_PROFILE_COLUMNS)
+      .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
       .eq('id', authUser.id)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const extendedRes = await supabase
+        .from('profiles')
+        .select(EXTENDED_PROFILE_COLUMNS)
+        .eq('id', authUser.id)
+        .maybeSingle();
+      data = extendedRes.data as typeof data;
+      error = extendedRes.error;
+    }
 
     if (error && isMissingColumnError(error)) {
       const ensured = await fetchOrEnsureUserProfile(supabase, authUser);
       if (ensured.error) {
         console.error('[ViciTech] Profile fallback query failed:', ensured.error);
-        return { profile: null, error: `Gagal memuat profil: ${ensured.error.message}` };
+        return {
+          profile: null,
+          visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+          error: `Gagal memuat profil: ${ensured.error.message}`,
+        };
       }
+      const fallbackRow = ensured.profile ?? {};
+      const resolvedStyle = resolveProfileVisualStyleFromRow(fallbackRow, {
+        allowLocalFallback: true,
+        userId: authUser.id,
+      });
+      seedProfileVisualStyleCache(authUser.id, resolvedStyle);
       return {
-        profile: normalizeProfileRecord(ensured.profile ?? {}, {
+        profile: normalizeProfileRecord(fallbackRow, {
           id: authUser.id,
           email: authUser.email,
           createdAt: authUser.created_at,
           metadata: authUser.user_metadata,
         }),
+        visualStyle: resolvedStyle,
         error: null,
       };
     }
 
     if (error) {
       console.error('[ViciTech] Profile query failed:', error);
-      return { profile: null, error: `Gagal memuat profil: ${error.message}` };
+      return {
+        profile: null,
+        visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+        error: `Gagal memuat profil: ${error.message}`,
+      };
     }
 
     if (!data) {
       const ensured = await fetchOrEnsureUserProfile(supabase, authUser);
       if (ensured.error) {
         console.error('[ViciTech] Profile creation fallback failed:', ensured.error);
-        return { profile: null, error: `Gagal membuat profil awal: ${ensured.error.message}` };
+        return {
+          profile: null,
+          visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+          error: `Gagal membuat profil awal: ${ensured.error.message}`,
+        };
       }
+      const createdRow = ensured.profile ?? {};
+      const resolvedStyle = resolveProfileVisualStyleFromRow(createdRow, {
+        allowLocalFallback: true,
+        userId: authUser.id,
+      });
+      seedProfileVisualStyleCache(authUser.id, resolvedStyle);
       return {
-        profile: normalizeProfileRecord(ensured.profile ?? {}, {
+        profile: normalizeProfileRecord(createdRow, {
           id: authUser.id,
           email: authUser.email,
           createdAt: authUser.created_at,
           metadata: authUser.user_metadata,
         }),
+        visualStyle: resolvedStyle,
         error: null,
       };
     }
 
+    const resolvedStyle = resolveProfileVisualStyleFromRow(data, {
+      allowLocalFallback: true,
+      userId: authUser.id,
+    });
+    seedProfileVisualStyleCache(authUser.id, resolvedStyle);
     return {
       profile: normalizeProfileRecord(data, {
         id: authUser.id,
@@ -117,12 +174,14 @@ export async function fetchOwnProfile(
         createdAt: authUser.created_at,
         metadata: authUser.user_metadata,
       }),
+      visualStyle: resolvedStyle,
       error: null,
     };
   } catch (err: unknown) {
     console.error('[ViciTech] Profile fetch threw:', err);
     return {
       profile: null,
+      visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
       error: err instanceof Error ? err.message : 'Gagal memuat data profil Anda.',
     };
   }
@@ -130,23 +189,41 @@ export async function fetchOwnProfile(
 
 export async function fetchPublicProfileByUsername(
   username: string,
-): Promise<{ readonly profile: UnifiedProfile | null; readonly error: string | null }> {
+): Promise<{
+  readonly profile: UnifiedProfile | null;
+  readonly visualStyle: ProfileVisualCustomization;
+  readonly error: string | null;
+}> {
   const cleaned = username.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(cleaned)) {
-    return { profile: null, error: null };
+    return { profile: null, visualStyle: DEFAULT_PROFILE_VISUAL_STYLE, error: null };
   }
 
   if (!isSupabaseAuthConfigured) {
-    return { profile: null, error: 'Konfigurasi Supabase belum tersedia.' };
+    return {
+      profile: null,
+      visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+      error: 'Konfigurasi Supabase belum tersedia.',
+    };
   }
 
   try {
     const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
-      .select(EXTENDED_PROFILE_COLUMNS)
+      .select(EXTENDED_PROFILE_COLUMNS_WITH_SETTINGS)
       .eq('username', cleaned)
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      const extendedRes = await supabase
+        .from('profiles')
+        .select(EXTENDED_PROFILE_COLUMNS)
+        .eq('username', cleaned)
+        .maybeSingle();
+      data = extendedRes.data as typeof data;
+      error = extendedRes.error;
+    }
 
     if (error && isMissingColumnError(error)) {
       const legacyRes = await supabase
@@ -157,33 +234,58 @@ export async function fetchPublicProfileByUsername(
 
       if (legacyRes.error) {
         console.error('[ViciTech] Legacy public profile query failed:', legacyRes.error);
-        return { profile: null, error: `Gagal memuat profil anggota: ${legacyRes.error.message}` };
+        return {
+          profile: null,
+          visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+          error: `Gagal memuat profil anggota: ${legacyRes.error.message}`,
+        };
       }
       if (!legacyRes.data) {
-        return { profile: null, error: null };
+        return { profile: null, visualStyle: DEFAULT_PROFILE_VISUAL_STYLE, error: null };
+      }
+      const normalized = normalizeProfileRecord(legacyRes.data);
+      const resolvedStyle = resolveProfileVisualStyleFromRow(legacyRes.data, {
+        allowLocalFallback: false,
+      });
+      if (normalized.id) {
+        seedProfileVisualStyleCache(normalized.id, resolvedStyle);
       }
       return {
-        profile: normalizeProfileRecord(legacyRes.data),
+        profile: normalized,
+        visualStyle: resolvedStyle,
         error: null,
       };
     }
 
     if (error) {
       console.error('[ViciTech] Public profile query failed:', error);
-      return { profile: null, error: `Gagal memuat profil anggota: ${error.message}` };
+      return {
+        profile: null,
+        visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
+        error: `Gagal memuat profil anggota: ${error.message}`,
+      };
     }
     if (!data) {
-      return { profile: null, error: null };
+      return { profile: null, visualStyle: DEFAULT_PROFILE_VISUAL_STYLE, error: null };
     }
 
+    const normalized = normalizeProfileRecord(data);
+    const resolvedStyle = resolveProfileVisualStyleFromRow(data, {
+      allowLocalFallback: false,
+    });
+    if (normalized.id) {
+      seedProfileVisualStyleCache(normalized.id, resolvedStyle);
+    }
     return {
-      profile: normalizeProfileRecord(data),
+      profile: normalized,
+      visualStyle: resolvedStyle,
       error: null,
     };
   } catch (err: unknown) {
     console.error('[ViciTech] Public profile fetch threw:', err);
     return {
       profile: null,
+      visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
       error: err instanceof Error ? err.message : 'Gagal memuat profil anggota.',
     };
   }

@@ -152,6 +152,7 @@ export function ProfileAccountHub({
   const activeUserRef = useRef<AuthSnapshotUser | null>(activeUser);
   activeUserRef.current = activeUser;
   const loadedProfileIdRef = useRef<string | null>(null);
+  const loadedProfileUsernameRef = useRef<string | null>(null);
   const hasInitializedTabRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -233,36 +234,48 @@ export function ProfileAccountHub({
 
     if (mode === 'self' && !currentAuthUser) {
       loadedProfileIdRef.current = null;
+      loadedProfileUsernameRef.current = null;
       setProfile(null);
+      setVisualStyle(DEFAULT_PROFILE_VISUAL_STYLE);
       setWorkspace(EMPTY_WORKSPACE);
       setStatus('signed-out');
       return;
     }
 
+    const normalizedTargetUsername = targetUsername?.trim().toLowerCase() ?? '';
     const isSameLoadedUser =
       Boolean(loadedProfileIdRef.current) &&
-      (mode === 'self' ? loadedProfileIdRef.current === currentAuthUser?.id : true);
+      (mode === 'self'
+        ? loadedProfileIdRef.current === currentAuthUser?.id
+        : loadedProfileUsernameRef.current === normalizedTargetUsername);
 
     if (!options?.silent && !isSameLoadedUser) {
       setStatus('loading');
+      setVisualStyle(DEFAULT_PROFILE_VISUAL_STYLE);
     }
     setErrorMsg('');
 
     let loadedProfile: UnifiedProfile | null = null;
+    let loadedVisualStyle: ProfileVisualCustomization = DEFAULT_PROFILE_VISUAL_STYLE;
     let profileError: string | null = null;
 
     if (mode === 'self' && currentAuthUser) {
       const res = await fetchOwnProfile(currentAuthUser);
       loadedProfile = res.profile;
+      loadedVisualStyle = res.visualStyle;
       profileError = res.error;
     } else if (mode === 'public') {
       const cleanUsername = targetUsername?.trim() ?? '';
       if (!cleanUsername) {
+        loadedProfileIdRef.current = null;
+        loadedProfileUsernameRef.current = null;
+        setVisualStyle(DEFAULT_PROFILE_VISUAL_STYLE);
         setStatus('not-found');
         return;
       }
       const res = await fetchPublicProfileByUsername(cleanUsername);
       loadedProfile = res.profile;
+      loadedVisualStyle = res.visualStyle;
       profileError = res.error;
     }
 
@@ -273,6 +286,9 @@ export function ProfileAccountHub({
     }
 
     if (!loadedProfile) {
+      loadedProfileIdRef.current = null;
+      loadedProfileUsernameRef.current = null;
+      setVisualStyle(DEFAULT_PROFILE_VISUAL_STYLE);
       setStatus('not-found');
       return;
     }
@@ -289,7 +305,9 @@ export function ProfileAccountHub({
     }
 
     loadedProfileIdRef.current = loadedProfile.id;
+    loadedProfileUsernameRef.current = loadedProfile.username.toLowerCase();
     setProfile(loadedProfile);
+    setVisualStyle(loadedVisualStyle);
     setWorkspace(data);
 
     if (!hasInitializedTabRef.current) {
@@ -322,15 +340,11 @@ export function ProfileAccountHub({
 
   const activeProfileId = profile?.id ?? '';
 
-  // Hydrate visual customization client-side so SSR matches initial render without mismatch
+  // Keep visual customization live-synced for the active profile without reading another user's localStorage
   useEffect(() => {
     if (!activeProfileId || typeof window === 'undefined') return undefined;
     let active = true;
-    const allowLocalFallback = activeUser?.id === activeProfileId;
-
-    void fetchProfileVisualStyle(activeProfileId, allowLocalFallback).then((style) => {
-      if (active) setVisualStyle(style);
-    });
+    const isOwnerViewing = activeUser?.id === activeProfileId;
 
     const handleLocalUpdate = (event: Event) => {
       if (event instanceof CustomEvent && isRecord(event.detail)) {
@@ -342,8 +356,8 @@ export function ProfileAccountHub({
     };
 
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === `${PROFILE_STYLE_STORAGE_PREFIX}${activeProfileId}`) {
-        void fetchProfileVisualStyle(activeProfileId, allowLocalFallback).then((style) => {
+      if (isOwnerViewing && event.key === `${PROFILE_STYLE_STORAGE_PREFIX}${activeProfileId}`) {
+        void fetchProfileVisualStyle(activeProfileId, true, { forceRefresh: true }).then((style) => {
           if (active) setVisualStyle(style);
         });
       }

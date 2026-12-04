@@ -14,6 +14,15 @@ import { sanitizeSingleLineText, sanitizeUserText } from "@/lib/validation/sanit
 import { insertTextAtCursor } from "@/lib/chat/chat-media-catalog";
 import { ChatMediaPicker } from "@/components/chat/ChatMediaPicker";
 import { ProfileAvatarFrame } from "@/components/features/profile/profile-avatar-frame";
+import { ProfileIdentityBadges } from "@/components/features/profile/profile-identity-badges";
+import {
+  DEFAULT_PROFILE_VISUAL_STYLE,
+  PROFILE_STYLE_UPDATED_EVENT,
+} from "@/lib/profile/profile-customization";
+import {
+  resolveProfileVisualStyleFromRow,
+  seedProfileVisualStyleCache,
+} from "@/lib/profile/profile-visual-style-service";
 import {
   CommentGifDisplay,
   CommunityGifPicker,
@@ -233,6 +242,32 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const usernameHref = (username) =>
   typeof username === "string" && USERNAME_RE.test(username.toLowerCase()) ? `/profile/${encodeURIComponent(username.toLowerCase())}` : "";
 
+const COMMUNITY_PROFILE_COLUMNS =
+  "id, username, display_name, full_name, avatar_url, banner_url, bio, status_text, accent_color, role, settings";
+const COMMUNITY_PROFILE_BASE_COLUMNS =
+  "id, username, display_name, full_name, avatar_url, role";
+
+function isMissingProfileColumn(error) {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    /column .* does not exist|could not find .* column .* schema cache/i.test(error.message || "")
+  );
+}
+
+function seedCommunityProfileStyles(rows) {
+  if (!Array.isArray(rows)) return;
+  for (const row of rows) {
+    if (row?.id) {
+      seedProfileVisualStyleCache(
+        row.id,
+        resolveProfileVisualStyleFromRow(row, { allowLocalFallback: false }),
+      );
+    }
+  }
+}
+
 function resolveAuthor(key, { currentUser, profiles }) {
   const seed = key !== "you" ? AUTHORS[key] : undefined;
   if (seed) {
@@ -240,6 +275,8 @@ function resolveAuthor(key, { currentUser, profiles }) {
       ...seed,
       userId: "",
       avatarUrl: "",
+      accentColor: null,
+      visualStyle: DEFAULT_PROFILE_VISUAL_STYLE,
       href: key === "team" ? "" : usernameHref(key),
       isSelf: false,
     };
@@ -250,12 +287,18 @@ function resolveAuthor(key, { currentUser, profiles }) {
   const profile = userId ? profiles[userId] : undefined;
   const username = profile?.username || (isSelf ? currentUser?.user_metadata?.username : "");
   const avatarUrl = profile?.avatar_url || (isSelf ? currentUser?.user_metadata?.avatar_url : "") || "";
+  const visualStyle = profile
+    ? resolveProfileVisualStyleFromRow(profile, { allowLocalFallback: isSelf, userId })
+    : DEFAULT_PROFILE_VISUAL_STYLE;
+  const accentColor = profile?.accent_color || visualStyle.accentColor || null;
 
   return {
     userId: userId || "",
     name: profile?.display_name || profile?.full_name || username || "Anggota ViciTech",
     role: profile?.role === "admin" ? "team" : "fan",
     avatarUrl,
+    accentColor,
+    visualStyle,
     href: usernameHref(username),
     isSelf,
   };
@@ -286,7 +329,14 @@ function Avatar({ author, size = "h-10 w-10" }) {
     </span>
   );
   const framedAvatar = (
-    <ProfileAvatarFrame userId={author.userId} size={frameSize} sizeClassName={size}>
+    <ProfileAvatarFrame
+      userId={author.userId}
+      visualStyle={author.visualStyle}
+      accentColor={author.accentColor}
+      allowLocalFallback={Boolean(author.isSelf)}
+      size={frameSize}
+      sizeClassName={size}
+    >
       {innerAvatar}
     </ProfileAvatarFrame>
   );
@@ -768,6 +818,11 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
                 ? <Link href={authorProfile} className="break-words font-semibold text-primary hover:text-accent-hover">{author.name}</Link>
                 : <span className="break-words font-semibold text-primary">{author.name}</span>}
               <RoleBadge role={author.role} />
+              <ProfileIdentityBadges
+                visualStyle={author.visualStyle}
+                accentColor={author.accentColor}
+                compact
+              />
               {post.isLfg && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/30 bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                   <Gamepad2 className="h-3 w-3" aria-hidden="true" />
@@ -976,12 +1031,17 @@ const PostCard = memo(function PostCard({ post, onLike, onComment, onTag, resolv
               <div key={c.id} className="flex min-w-0 gap-2.5">
                 <Avatar author={commenter} size="h-8 w-8" />
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-x-2 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     {commenter.href
-                      ? <a href={commenter.href} className="font-medium text-primary hover:text-accent-hover">{commenter.name}</a>
+                      ? <Link href={commenter.href} className="font-medium text-primary hover:text-accent-hover">{commenter.name}</Link>
                       : <span className="font-medium text-primary">{commenter.name}</span>}
+                    <ProfileIdentityBadges
+                      visualStyle={commenter.visualStyle}
+                      accentColor={commenter.accentColor}
+                      compact
+                    />
                     <span className="text-xs text-secondary">{com.roles[commenter.role] || com.roles.member} · {timeAgo(c.createdAt)}</span>
-                  </p>
+                  </div>
                   {commentText ? (
                     <p className="break-words whitespace-pre-line text-sm text-secondary">{commentText}</p>
                   ) : null}
@@ -1128,6 +1188,10 @@ function normalizeProfileMember(row, currentUserId = "") {
         ? row.role
         : "fan";
   const isSelf = Boolean(currentUserId && row?.id === currentUserId);
+  const visualStyle = resolveProfileVisualStyleFromRow(row, {
+    allowLocalFallback: isSelf,
+    userId: row?.id || "",
+  });
   return {
     id: row?.id || rawUsername || fullName,
     authorKey: row?.id || rawUsername || fullName,
@@ -1135,6 +1199,8 @@ function normalizeProfileMember(row, currentUserId = "") {
     username: rawUsername,
     role: roleKey,
     avatarUrl: row?.avatar_url || "",
+    accentColor: row?.accent_color || visualStyle.accentColor || null,
+    visualStyle,
     bio: typeof row?.bio === "string" ? row.bio.trim() : "",
     statusText: typeof row?.status_text === "string" ? row.status_text.trim() : "",
     href: usernameHref(rawUsername),
@@ -1166,6 +1232,8 @@ function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
             userId: member.id,
             name: member.name,
             avatarUrl: member.avatarUrl,
+            accentColor: member.accentColor,
+            visualStyle: member.visualStyle,
             href: member.href,
             isSelf: member.isSelf,
           }}
@@ -1184,6 +1252,11 @@ function MemberSearchCard({ member, postCount = 0, onViewPosts }) {
               <span className="truncate font-semibold text-primary">{member.name}</span>
             )}
             <RoleBadge role={member.role} />
+            <ProfileIdentityBadges
+              visualStyle={member.visualStyle}
+              accentColor={member.accentColor}
+              compact
+            />
             {member.isSelf && (
               <span className="rounded-md border border-default bg-canvas px-2 py-0.5 text-[11px] font-medium text-secondary">
                 Anda
@@ -1451,18 +1524,25 @@ export default function CommunityHub() {
       setIsSearchingUsers(true);
       setUserSearchError("");
       try {
-        let req = supabase
-          .from("profiles")
-          .select("id, username, display_name, full_name, avatar_url, role")
-          .limit(safeKeyword ? 10 : 8);
+        const buildSearchQuery = (columns) => {
+          let req = supabase
+            .from("profiles")
+            .select(columns)
+            .limit(safeKeyword ? 10 : 8);
+          if (safeKeyword) {
+            req = req.or(
+              `full_name.ilike.%${safeKeyword}%,username.ilike.%${safeKeyword}%,display_name.ilike.%${safeKeyword}%`,
+            );
+          }
+          return req;
+        };
 
-        if (safeKeyword) {
-          req = req.or(
-            `full_name.ilike.%${safeKeyword}%,username.ilike.%${safeKeyword}%,display_name.ilike.%${safeKeyword}%`,
-          );
+        let { data, error } = await buildSearchQuery(COMMUNITY_PROFILE_COLUMNS);
+        if (error && isMissingProfileColumn(error)) {
+          const fallbackRes = await buildSearchQuery(COMMUNITY_PROFILE_BASE_COLUMNS);
+          data = fallbackRes.data;
+          error = fallbackRes.error;
         }
-
-        const { data, error } = await req;
         if (requestId !== userSearchReqIdRef.current) return;
 
         if (error) {
@@ -1472,21 +1552,20 @@ export default function CommunityHub() {
         }
 
         const rows = Array.isArray(data) ? data : [];
+        seedCommunityProfileStyles(rows);
         const remoteMembers = rows.map((row) =>
           normalizeProfileMember(row, currentUser?.id),
         );
 
         if (rows.length > 0) {
           setProfiles((current) => {
-            let changed = false;
             const next = { ...current };
             for (const row of rows) {
-              if (row?.id && !next[row.id]) {
+              if (row?.id) {
                 next[row.id] = row;
-                changed = true;
               }
             }
-            return changed ? next : current;
+            return next;
           });
           setUserResults(remoteMembers.slice(0, safeKeyword ? 10 : 8));
         } else if (!safeKeyword || isSampleFallback) {
@@ -1512,12 +1591,54 @@ export default function CommunityHub() {
     const ids = [...new Set(userIds)].filter((id) => id && isUuid(id) && !requestedProfiles.current.has(id));
     if (!ids.length) return;
     ids.forEach((id) => requestedProfiles.current.add(id));
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("profiles")
-      .select("id, username, display_name, full_name, avatar_url, role")
+      .select(COMMUNITY_PROFILE_COLUMNS)
       .in("id", ids);
-    if (error || !data) return;
+    if (error && isMissingProfileColumn(error)) {
+      const fallbackRes = await supabase
+        .from("profiles")
+        .select(COMMUNITY_PROFILE_BASE_COLUMNS)
+        .in("id", ids);
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+    if (error || !data) {
+      ids.forEach((id) => requestedProfiles.current.delete(id));
+      return;
+    }
+    seedCommunityProfileStyles(data);
     setProfiles((current) => ({ ...current, ...Object.fromEntries(data.map((p) => [p.id, p])) }));
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleStyleUpdated = (event) => {
+      if (!(event instanceof CustomEvent) || !event.detail || typeof event.detail !== "object") return;
+      const targetUserId = typeof event.detail.userId === "string" ? event.detail.userId.trim() : "";
+      if (!targetUserId || !event.detail.style) return;
+      setProfiles((current) => {
+        const existing = current[targetUserId];
+        if (!existing) return current;
+        const existingSettings =
+          existing.settings && typeof existing.settings === "object" && !Array.isArray(existing.settings)
+            ? existing.settings
+            : {};
+        return {
+          ...current,
+          [targetUserId]: {
+            ...existing,
+            accent_color: event.detail.style.accentColor || existing.accent_color,
+            settings: {
+              ...existingSettings,
+              profileVisualStyle: event.detail.style,
+            },
+          },
+        };
+      });
+    };
+    window.addEventListener(PROFILE_STYLE_UPDATED_EVENT, handleStyleUpdated);
+    return () => window.removeEventListener(PROFILE_STYLE_UPDATED_EVENT, handleStyleUpdated);
   }, []);
 
   const resolve = useMemo(() => (key) => resolveAuthor(key, { currentUser, profiles }), [currentUser, profiles]);
