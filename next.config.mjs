@@ -31,11 +31,11 @@ const mediaSources = [
 const csp = [
   "default-src 'self'",
   `script-src ${scriptSources}`,
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   `img-src ${imgSources}`,
   `media-src ${mediaSources}`,
   `connect-src 'self' ${supabaseOrigin} ${supabaseSocket} https://api.giphy.com https://generativelanguage.googleapis.com https://app.sandbox.midtrans.com https://app.midtrans.com https://api.sandbox.midtrans.com https://api.midtrans.com`,
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
   "frame-src 'self' https://app.sandbox.midtrans.com https://app.midtrans.com",
   "object-src 'none'",
   "base-uri 'self'",

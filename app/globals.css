@@ -9,6 +9,9 @@
 
 :root {
   /* ViciTech Design System v2.0 — Precision Hardware & Smooth UX */
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --font-pixel: 'Silkscreen', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --bg-canvas: #faf9f6;
   --bg-canvas-rgb: 250 249 246;
   --bg-surface: #ffffff;
