@@ -8,7 +8,7 @@ import {
   MessageSquare, ThumbsUp, Share2, Tag, User, Users, Award, PenSquare, Search, Image as ImageIcon, Send,
   CheckCircle2, HelpCircle, BookOpen, Cpu, Megaphone, X, LoaderCircle, Video, AlertCircle, Smile,
   Gamepad2, Code2, Palette, Laugh, Flag, ChevronDown, ChevronUp, Bookmark, ArrowUpRight,
-  Sliders, Star, Wrench, Clock, Flame,
+  Sliders, Star, Wrench, CornerDownRight, RotateCcw,
 } from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -35,6 +35,12 @@ import {
   resolveCommunityPostHref,
   toggleCommunityBookmark,
 } from "@/lib/community/community-posts";
+import {
+  COMMUNITY_THREAD_SIGNALS_STORAGE_KEY,
+  COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT,
+  loadAllThreadSignals,
+  parseReplyCommentMeta,
+} from "@/lib/community/community-thread-state";
 import {
   buildToolkitUrlFromPost,
   hasLoadableToolkitSpecs,
@@ -916,6 +922,7 @@ const PostCard = memo(function PostCard({
   onOpenMedia,
   bookmarked = false,
   onBookmark,
+  isSolved = false,
 }) {
   const router = useRouter();
   const { t, isEnglish } = useLanguage();
@@ -1127,6 +1134,12 @@ const PostCard = memo(function PostCard({
             <FormatIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{isEnglish ? formatMeta.en : formatMeta.id}</span>
           </span>
+          {isSolved && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{isEnglish ? "Solved" : "Terjawab"}</span>
+            </span>
+          )}
           <span className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:text-xs ${cat.cls || "border-default bg-subtle text-primary"}`}>
             <CatIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{com.categories[post.cat] || cat.label}</span>
@@ -1168,7 +1181,7 @@ const PostCard = memo(function PostCard({
       )}
 
       {post.isLfg && post.lfgDetails && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-600/20 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs text-primary">
           <Gamepad2 className="h-4 w-4 text-status-live" aria-hidden="true" />
           <span className="font-semibold">Mabar LFG{post.lfgDetails.game ? ` · ${post.lfgDetails.game}` : ""}</span>
           {post.lfgDetails.rank && <span>· Rank: {post.lfgDetails.rank}</span>}
@@ -1327,7 +1340,7 @@ const PostCard = memo(function PostCard({
             aria-expanded={reportOpen}
             aria-label={`${com.reportBtn} ${post.title}`}
             onClick={() => setReportOpen((v) => !v)}
-            className={`${action} ${reportOpen ? "bg-rose-50 text-rose-700" : "text-secondary hover:bg-rose-50 hover:text-rose-700"}`}
+            className={`${action} ${reportOpen ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "text-secondary hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300"}`}
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden md:inline">{com.reportBtn}</span>
@@ -1343,8 +1356,8 @@ const PostCard = memo(function PostCard({
       </div>
 
       {reportOpen && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs">
-          <span className="font-semibold text-rose-900">{com.reportPrompt}</span>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 py-2.5 text-xs">
+          <span className="font-semibold text-rose-800 dark:text-rose-200">{com.reportPrompt}</span>
           <div className="flex flex-wrap gap-1.5">
             {["Spam / Penipuan", "Data Pribadi (UU PDP)", "Konten Tidak Pantas"].map((reason) => (
               <button
@@ -1352,7 +1365,7 @@ const PostCard = memo(function PostCard({
                 type="button"
                 disabled={reportSubmitting}
                 onClick={() => void handleReportPost(reason)}
-                className="min-h-9 rounded-full border border-rose-300 bg-surface px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-500/15 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60"
+                className="min-h-9 rounded-full border border-rose-500/35 bg-surface px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60"
               >
                 {reason}
               </button>
@@ -1362,7 +1375,7 @@ const PostCard = memo(function PostCard({
       )}
 
       {reportDone && (
-        <p role="status" className="mt-2 text-xs font-medium text-emerald-800">
+        <p role="status" className="mt-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           {reportDone}
         </p>
       )}
@@ -1374,10 +1387,17 @@ const PostCard = memo(function PostCard({
           {post.comments.map((c) => {
             const commenter = resolve(c.by);
             const { text: commentText, gifUrl: commentGifUrl } = parseCommentBody(c.text, c.gifUrl);
+            const { replyToName, cleanText } = parseReplyCommentMeta(commentText);
             return (
               <div key={c.id} className="flex min-w-0 gap-2.5">
                 <Avatar author={commenter} size="h-8 w-8" />
                 <div className="min-w-0 flex-1">
+                  {replyToName && (
+                    <p className="mb-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-medium text-accent-cta">
+                      <CornerDownRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{isEnglish ? `Replying to ${replyToName}` : `Membalas ${replyToName}`}</span>
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     {commenter.href
                       ? <Link href={commenter.href} className="font-medium text-primary hover:text-accent-hover">{commenter.name}</Link>
@@ -1389,11 +1409,11 @@ const PostCard = memo(function PostCard({
                     />
                     <span className="text-xs text-secondary">{com.roles[commenter.role] || com.roles.member} · {timeAgo(c.createdAt)}</span>
                   </div>
-                  {commentText ? (
-                    <p className="break-words whitespace-pre-line text-sm text-secondary">{commentText}</p>
+                  {cleanText ? (
+                    <p className="break-words whitespace-pre-line text-sm text-secondary">{cleanText}</p>
                   ) : null}
                   {commentGifUrl ? (
-                    <CommentGifDisplay src={commentGifUrl} alt={commentText || "GIF komentar"} />
+                    <CommentGifDisplay src={commentGifUrl} alt={cleanText || "GIF komentar"} />
                   ) : null}
                 </div>
               </div>
@@ -1796,6 +1816,7 @@ export default function CommunityHub() {
   const userSearchReqIdRef = useRef(0);
   const [lightbox, setLightbox] = useState(null);
   const [bookmarkedIds, setBookmarkedIds] = useState(() => new Set());
+  const [threadSignalsMap, setThreadSignalsMap] = useState(() => ({}));
   const requestedProfiles = useRef(new Set());
   const likingIdsRef = useRef(new Set());
   const composerSectionRef = useRef(null);
@@ -1815,6 +1836,20 @@ export default function CommunityHub() {
     };
   }, []);
 
+  useEffect(() => {
+    const syncSignals = () => setThreadSignalsMap(loadAllThreadSignals());
+    syncSignals();
+    const handleStorage = (event) => {
+      if (event.key === COMMUNITY_THREAD_SIGNALS_STORAGE_KEY) syncSignals();
+    };
+    window.addEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, syncSignals);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, syncSignals);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
   const handleToggleBookmark = useCallback((postId) => {
     const res = toggleCommunityBookmark(postId);
     setBookmarkedIds(new Set(res.all));
@@ -1830,6 +1865,7 @@ export default function CommunityHub() {
     const qParam = params.get("q");
     const formatParam = params.get("format");
     const catParam = params.get("cat");
+    const sortParam = params.get("sort");
     if (qParam && qParam.trim()) {
       setSearchMode("posts");
       setQuery(qParam.trim());
@@ -1839,6 +1875,9 @@ export default function CommunityHub() {
     }
     if (catParam && CAT_ORDER.includes(catParam)) {
       setCategory(catParam);
+    }
+    if (sortParam && ["latest", "discussed", "with_specs", "top"].includes(sortParam)) {
+      setSortBy(sortParam);
     }
   }, []);
 
@@ -2236,6 +2275,18 @@ export default function CommunityHub() {
     return countsMap;
   }, [posts, resolve]);
 
+  const withSpecsCount = useMemo(
+    () => posts.filter((p) => Array.isArray(p.specs) && p.specs.length > 0).length,
+    [posts],
+  );
+
+  const hasActiveFilters =
+    formatFilter !== "all" ||
+    category !== "all" ||
+    sortBy !== "latest" ||
+    Boolean(authorFilter) ||
+    (searchMode === "posts" && query.trim().length > 0);
+
   const visible = useMemo(() => {
     const q = searchMode === "posts" ? debouncedQuery.trim().toLowerCase().replace(/^#/, "") : "";
     return posts
@@ -2270,7 +2321,18 @@ export default function CommunityHub() {
           return (b.likes - a.likes) || (b.createdAt - a.createdAt);
         }
         if (sortBy === "discussed") {
-          return ((b.comments?.length ?? 0) - (a.comments?.length ?? 0)) || (b.createdAt - a.createdAt);
+          return (
+            ((b.comments?.length ?? 0) - (a.comments?.length ?? 0)) ||
+            (b.likes - a.likes) ||
+            (b.createdAt - a.createdAt)
+          );
+        }
+        if (sortBy === "with_specs") {
+          const aSpecs = Array.isArray(a.specs) ? a.specs.length : 0;
+          const bSpecs = Array.isArray(b.specs) ? b.specs.length : 0;
+          const aHas = aSpecs > 0 ? 1 : 0;
+          const bHas = bSpecs > 0 ? 1 : 0;
+          return (bHas - aHas) || (bSpecs - aSpecs) || (b.createdAt - a.createdAt);
         }
         return b.createdAt - a.createdAt;
       });
@@ -2654,7 +2716,7 @@ export default function CommunityHub() {
               sectionRef={composerSectionRef}
               titleInputRef={composerTitleInputRef}
             />
-            {publishError && <p role="alert" className="break-words rounded-lg border border-status-sample/35 bg-amber-50 p-3 text-sm text-amber-900">{publishError}</p>}
+            {publishError && <p role="alert" className="break-words rounded-lg border border-amber-500/35 bg-amber-500/15 p-3 text-sm text-amber-800 dark:text-amber-300">{publishError}</p>}
 
             <div className="box-border w-full max-w-full min-w-0 space-y-3 rounded-xl border border-default bg-surface p-3.5 shadow-card sm:p-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -2725,10 +2787,92 @@ export default function CommunityHub() {
                 )}
               </div>
 
+              {searchMode === "posts" && (
+                <div className="grid grid-cols-2 gap-2.5 border-t border-default pt-3 sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="community-filter-type"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary"
+                    >
+                      {isEnglish ? "Type" : "Format"}
+                    </label>
+                    <select
+                      id="community-filter-type"
+                      value={formatFilter}
+                      onChange={(e) => setFormatFilter(e.target.value)}
+                      className={`vt-form-control box-border min-h-11 w-full min-w-0 rounded-lg border border-default bg-canvas px-2.5 py-2 text-xs font-medium text-primary sm:px-3 sm:text-sm ${focusRing}`}
+                    >
+                      {FORMAT_ORDER.map((fmt) => {
+                        const label =
+                          fmt === "all"
+                            ? isEnglish
+                              ? "All Types"
+                              : "Semua Format"
+                            : fmt === "saved"
+                              ? isEnglish
+                                ? "Saved"
+                                : "Tersimpan"
+                              : isEnglish
+                                ? COMMUNITY_POST_FORMAT_META[fmt].en
+                                : COMMUNITY_POST_FORMAT_META[fmt].id;
+                        return (
+                          <option key={fmt} value={fmt}>
+                            {`${label} (${formatCounts[fmt] ?? 0})`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="community-filter-category"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary"
+                    >
+                      {isEnglish ? "Category" : "Kategori"}
+                    </label>
+                    <select
+                      id="community-filter-category"
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className={`vt-form-control box-border min-h-11 w-full min-w-0 rounded-lg border border-default bg-canvas px-2.5 py-2 text-xs font-medium text-primary sm:px-3 sm:text-sm ${focusRing}`}
+                    >
+                      {CAT_ORDER.map((k) => (
+                        <option key={k} value={k}>
+                          {`${com.categories[k] || CATEGORIES[k].label} (${counts[k] ?? 0})`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <label
+                      htmlFor="community-filter-sort"
+                      className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary"
+                    >
+                      {isEnglish ? "Sort" : "Urutkan"}
+                    </label>
+                    <select
+                      id="community-filter-sort"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      className={`vt-form-control box-border min-h-11 w-full min-w-0 rounded-lg border border-default bg-canvas px-2.5 py-2 text-xs font-medium text-primary sm:px-3 sm:text-sm ${focusRing}`}
+                    >
+                      <option value="latest">{isEnglish ? "Latest" : "Terbaru"}</option>
+                      <option value="top">{isEnglish ? "Top" : "Populer"}</option>
+                      <option value="discussed">{isEnglish ? "Discussed" : "Teramai"}</option>
+                      <option value="with_specs">
+                        {isEnglish ? `With Specs (${withSpecsCount})` : `Ada Spek (${withSpecsCount})`}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
               {searchMode === "users" && (
                 <div className="min-w-0 pt-1" aria-live="polite">
                   {userSearchError && (
-                    <p className="mb-2.5 break-words rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <p className="mb-2.5 break-words rounded-lg border border-amber-500/35 bg-amber-500/15 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
                       {userSearchError}
                     </p>
                   )}
@@ -2805,105 +2949,24 @@ export default function CommunityHub() {
               </div>
             )}
 
-            {/* Primary Quick Format Filter + Sort Bar */}
-            <div className="w-full max-w-full min-w-0 space-y-2.5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div
-                  role="group"
-                  aria-label={isEnglish ? "Quick filter by post type" : "Filter cepat berdasarkan format postingan"}
-                  className="no-scrollbar flex w-full max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
-                >
-                  {FORMAT_ORDER.map((fmt) => {
-                    const Icon = FORMAT_ICONS[fmt] || MessageSquare;
-                    const active = formatFilter === fmt;
-                    const label =
-                      fmt === "all"
-                        ? isEnglish
-                          ? "All Types"
-                          : "Semua Format"
-                        : fmt === "saved"
-                          ? isEnglish
-                            ? "Saved"
-                            : "Tersimpan"
-                          : isEnglish
-                            ? COMMUNITY_POST_FORMAT_META[fmt].en
-                            : COMMUNITY_POST_FORMAT_META[fmt].id;
-                    return (
-                      <button
-                        key={fmt}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setFormatFilter(fmt)}
-                        className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${focusRing} ${
-                          active
-                            ? "border-accent-primary bg-accent-cta text-white shadow-sm"
-                            : "border-default bg-surface text-primary hover:border-accent-primary/40 hover:bg-subtle"
-                        }`}
-                      >
-                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{label}</span>
-                        <span className={`font-mono text-[11px] tabular-nums ${active ? "text-white/90" : "text-secondary"}`}>
-                          {formatCounts[fmt] ?? 0}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="break-words text-xs text-secondary sm:text-sm" aria-live="polite">
+                {com.showingPrefix} <span className="font-mono font-semibold tabular-nums text-primary">{visible.length}</span> {com.showingUnit}
+                {authorFilter ? ` · ${authorFilter.name}` : ""}
+                {searchMode === "posts" && query.trim() ? ` · “${query.trim()}”` : ""}
+              </p>
 
-                <div
-                  role="group"
-                  aria-label={isEnglish ? "Sort discussions" : "Urutkan postingan"}
-                  className="inline-flex w-full shrink-0 rounded-xl border border-default bg-surface p-1 sm:w-auto"
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-secondary transition-colors hover:border-accent-primary/40 hover:text-accent-cta sm:min-h-9 ${focusRing}`}
                 >
-                  {[
-                    { id: "latest", icon: Clock, idLabel: "Terbaru", enLabel: "Latest" },
-                    { id: "top", icon: Flame, idLabel: "Populer", enLabel: "Top" },
-                    { id: "discussed", icon: MessageSquare, idLabel: "Ramai", enLabel: "Discussed" },
-                  ].map((option) => {
-                    const SortIcon = option.icon;
-                    const active = sortBy === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setSortBy(option.id)}
-                        className={`vt-motion-press inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors sm:flex-initial ${focusRing} ${
-                          active
-                            ? "bg-accent-subtle text-accent-cta"
-                            : "text-secondary hover:text-primary"
-                        }`}
-                      >
-                        <SortIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{isEnglish ? option.enLabel : option.idLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="w-full max-w-full min-w-0 overflow-hidden">
-                <div role="group" aria-label="Filter postingan berdasarkan kategori" className="no-scrollbar flex w-full max-w-full flex-nowrap gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
-                  {CAT_ORDER.map((k) => {
-                    const Icon = CATEGORIES[k].icon;
-                    const active = category === k;
-                    return (
-                      <button key={k} type="button" aria-pressed={active} onClick={() => setCategory(k)} className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors sm:min-h-10 sm:gap-2 sm:px-3.5 sm:text-sm ${focusRing} ${active ? "border-accent-primary/30 bg-accent-subtle font-medium text-accent-hover" : "border-default bg-surface text-secondary hover:bg-subtle hover:text-primary"}`}>
-                        <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                        <span>{com.categories[k] || CATEGORIES[k].label}</span>
-                        <span className="font-mono text-xs tabular-nums text-secondary">{counts[k]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
             </div>
-
-            <p className="break-words text-xs text-secondary sm:text-sm" aria-live="polite">
-              {com.showingPrefix} <span className="font-mono font-semibold tabular-nums text-primary">{visible.length}</span> {com.showingUnit}
-              {authorFilter ? ` · ${authorFilter.name}` : ""}
-              {searchMode === "posts" && query.trim() ? ` · “${query.trim()}”` : ""}
-            </p>
 
             {isLoadingPosts ? (
               <div className="space-y-3 sm:space-y-4" role="status" aria-label="Memuat postingan komunitas">
@@ -2936,19 +2999,24 @@ export default function CommunityHub() {
               </div>
             ) : paginatedPosts.length ? (
               <RevealOnScroll className="min-w-0 space-y-3 sm:space-y-4">
-                {paginatedPosts.map((p) => (
-                  <PostCard
-                    key={p.id}
-                    post={p}
-                    onLike={like}
-                    onComment={addComment}
-                    onTag={searchTag}
-                    resolve={resolve}
-                    onOpenMedia={handleOpenMedia}
-                    bookmarked={bookmarkedIds.has(p.id)}
-                    onBookmark={handleToggleBookmark}
-                  />
-                ))}
+                {paginatedPosts.map((p) => {
+                  const fmt = resolveCommunityPostFormat(p);
+                  const isSolved = fmt === "help" && Boolean(threadSignalsMap[p.id]?.helpfulAnswerId);
+                  return (
+                    <PostCard
+                      key={p.id}
+                      post={p}
+                      onLike={like}
+                      onComment={addComment}
+                      onTag={searchTag}
+                      resolve={resolve}
+                      onOpenMedia={handleOpenMedia}
+                      bookmarked={bookmarkedIds.has(p.id)}
+                      onBookmark={handleToggleBookmark}
+                      isSolved={isSolved}
+                    />
+                  );
+                })}
                 {visible.length > visibleLimit && (
                   <div className="flex justify-center pt-2">
                     <button

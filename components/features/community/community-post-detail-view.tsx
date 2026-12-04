@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactElement } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -8,8 +8,10 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  Award,
   Bookmark,
   CheckCircle2,
+  CornerDownRight,
   Cpu,
   ExternalLink,
   Flag,
@@ -29,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { ChatMediaPicker } from '@/components/chat/ChatMediaPicker';
+import { CommunitySpecComparisonCard } from '@/components/features/community/community-spec-comparison-card';
 import { ProfileAvatarFrame } from '@/components/features/profile/profile-avatar-frame';
 import { ProfileIdentityBadges } from '@/components/features/profile/profile-identity-badges';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -61,6 +64,18 @@ import type {
   CommunityCommentDetail,
   CommunityRelatedMarketItem,
 } from '@/lib/community/community-posts';
+import {
+  COMMUNITY_THREAD_SIGNALS_STORAGE_KEY,
+  COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT,
+  encodeReplyCommentContent,
+  getPostThreadSignals,
+  loadSamplePostReplies,
+  parseReplyCommentMeta,
+  saveSamplePostReply,
+  toggleCommentHelpfulVote,
+  toggleHelpfulAnswerMark,
+  type CommunityThreadPostSignals,
+} from '@/lib/community/community-thread-state';
 import {
   DEFAULT_PROFILE_VISUAL_STYLE,
   PROFILE_STYLE_UPDATED_EVENT,
@@ -137,6 +152,14 @@ export function CommunityPostDetailView({
   const [reportDone, setReportDone] = useState('');
 
   const [replyDraft, setReplyDraft] = useState('');
+  const [replyingTo, setReplyingTo] = useState<{
+    readonly id: string;
+    readonly authorName: string;
+    readonly snippet: string;
+  } | null>(null);
+  const [threadSignals, setThreadSignals] = useState<CommunityThreadPostSignals>(() =>
+    getPostThreadSignals(post.id),
+  );
   const [selectedGif, setSelectedGif] = useState<{
     readonly url: string;
     readonly title: string;
@@ -167,6 +190,44 @@ export function CommunityPostDetailView({
       window.removeEventListener('storage', handleStorage);
     };
   }, [post.id]);
+
+  // Sync helpful-answer signals & local sample replies after hydration
+  useEffect(() => {
+    const syncSignals = () => {
+      setThreadSignals(getPostThreadSignals(post.id));
+    };
+    syncSignals();
+
+    if (!COMMUNITY_UUID_RE.test(post.id)) {
+      const savedSampleReplies = loadSamplePostReplies(post.id);
+      if (savedSampleReplies.length > 0) {
+        const baseIds = new Set(initialData.comments.map((item) => item.id));
+        const extraReplies = savedSampleReplies.filter((item) => !baseIds.has(item.id));
+        if (extraReplies.length > 0) {
+          setComments([...initialData.comments, ...extraReplies]);
+        }
+      }
+    }
+
+    const handleSignalsUpdated = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail && typeof event.detail === 'object') {
+        const detail = event.detail as Record<string, unknown>;
+        if (detail.postId === post.id) {
+          syncSignals();
+        }
+      }
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === COMMUNITY_THREAD_SIGNALS_STORAGE_KEY) syncSignals();
+    };
+
+    window.addEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, handleSignalsUpdated);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(COMMUNITY_THREAD_SIGNALS_UPDATED_EVENT, handleSignalsUpdated);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [initialData.comments, post.id]);
 
   // Keep viewer session & author's live visual customization synchronized
   useEffect(() => {
@@ -373,6 +434,20 @@ export function CommunityPostDetailView({
     }
   };
 
+  const handleStartReply = (targetId: string, authorName: string, bodyText: string): void => {
+    setReplyingTo({
+      id: targetId,
+      authorName,
+      snippet: bodyText.slice(0, 72),
+    });
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        replyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        replyInputRef.current?.focus();
+      });
+    }
+  };
+
   const handleSubmitReply = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setActionError('');
@@ -380,11 +455,15 @@ export function CommunityPostDetailView({
     const cleanGifUrl = sanitizeCommentGifUrl(selectedGif?.url ?? null);
     if ((!cleanText && !cleanGifUrl) || submittingComment) return;
 
+    const encodedText = replyingTo
+      ? encodeReplyCommentContent(replyingTo.id, replyingTo.authorName, cleanText)
+      : cleanText;
+
     if (!COMMUNITY_UUID_RE.test(post.id)) {
       const localComment: CommunityCommentDetail = {
         id: `${post.id}-c${comments.length + 1}-${Date.now()}`,
         byUserId: viewerUserId ?? 'you',
-        text: cleanText,
+        text: encodedText,
         gifUrl: cleanGifUrl,
         createdAt: Date.now(),
         author: {
@@ -403,7 +482,9 @@ export function CommunityPostDetailView({
         },
       };
       setComments((prev) => [...prev, localComment]);
+      saveSamplePostReply(post.id, localComment);
       setReplyDraft('');
+      setReplyingTo(null);
       setSelectedGif(null);
       setEmojiOpen(false);
       setGifOpen(false);
@@ -425,7 +506,7 @@ export function CommunityPostDetailView({
       const insertRow = {
         post_id: post.id,
         user_id: viewerUserId,
-        content: cleanText,
+        content: encodedText,
         ...(cleanGifUrl ? { gif_url: cleanGifUrl } : {}),
       };
 
@@ -444,8 +525,8 @@ export function CommunityPostDetailView({
 
       if (needsLegacyFallback) {
         const fallbackContent = cleanGifUrl
-          ? encodeCommentGifFallback(cleanText, cleanGifUrl)
-          : cleanText;
+          ? encodeCommentGifFallback(encodedText, cleanGifUrl)
+          : encodedText;
         const retryRes = await supabase
           .from('community_comments')
           .insert({
@@ -504,6 +585,7 @@ export function CommunityPostDetailView({
 
       setComments((prev) => [...prev, added]);
       setReplyDraft('');
+      setReplyingTo(null);
       setSelectedGif(null);
       setEmojiOpen(false);
       setGifOpen(false);
@@ -533,6 +615,47 @@ export function CommunityPostDetailView({
     (post.mediaUrls.length === 1 && /\.(mp4|webm)(\?|$)/i.test(post.mediaUrls[0] ?? ''));
   const postFormat = resolveCommunityPostFormat(post);
   const formatMeta = COMMUNITY_POST_FORMAT_META[postFormat];
+  const isHelpPost = postFormat === 'help';
+
+  const parsedThread = useMemo(() => {
+    const knownIds = new Set(comments.map((c) => c.id));
+    const topLevel: { readonly comment: CommunityCommentDetail; readonly cleanText: string }[] = [];
+    const repliesMap = new Map<
+      string,
+      readonly {
+        readonly comment: CommunityCommentDetail;
+        readonly replyToName: string | null;
+        readonly cleanText: string;
+      }[]
+    >();
+
+    for (const comment of comments) {
+      const parsedMeta = parseReplyCommentMeta(comment.text);
+      if (parsedMeta.parentId && knownIds.has(parsedMeta.parentId)) {
+        const list = [...(repliesMap.get(parsedMeta.parentId) ?? [])];
+        list.push({
+          comment,
+          replyToName: parsedMeta.replyToName,
+          cleanText: parsedMeta.cleanText,
+        });
+        repliesMap.set(parsedMeta.parentId, list);
+      } else {
+        topLevel.push({ comment, cleanText: parsedMeta.cleanText });
+      }
+    }
+
+    return { topLevel, repliesMap };
+  }, [comments]);
+
+  const helpfulComment = useMemo(() => {
+    if (!isHelpPost || !threadSignals.helpfulAnswerId) return null;
+    const found = comments.find((c) => c.id === threadSignals.helpfulAnswerId);
+    if (!found) return null;
+    return {
+      comment: found,
+      cleanText: parseReplyCommentMeta(found.text).cleanText,
+    };
+  }, [comments, isHelpPost, threadSignals.helpfulAnswerId]);
   const relatedMarketItems = initialData.relatedMarketItems ?? [];
   const marketBySpecLabel = new Map<string, CommunityRelatedMarketItem>();
   for (const item of relatedMarketItems) {
@@ -577,6 +700,12 @@ export function CommunityPostDetailView({
             >
               <span>{isEnglish ? formatMeta.en : formatMeta.id}</span>
             </span>
+            {isHelpPost && helpfulComment && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{isEnglish ? 'Solved' : 'Terjawab'}</span>
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${catMeta.badgeClass}`}
             >
@@ -907,22 +1036,12 @@ export function CommunityPostDetailView({
                         );
                       })}
                     </dl>
-                    {canLoadInToolkit && (
-                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-default bg-surface/70 px-4 py-3">
-                        <p className="text-xs text-secondary">
-                          {isEnglish
-                            ? 'Want to tweak parts or check live wattage & pricing?'
-                            : 'Ingin ubah komponen atau cek estimasi daya & harga terbaru?'}
-                        </p>
-                        <Link
-                          href={toolkitHref}
-                          className={`vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover sm:text-sm ${focusRing}`}
-                        >
-                          <Sliders className="h-4 w-4" aria-hidden="true" />
-                          <span>{isEnglish ? 'Load in Toolkit' : 'Uji di Toolkit'}</span>
-                        </Link>
-                      </div>
-                    )}
+                    <CommunitySpecComparisonCard
+                      postSpecs={post.specs}
+                      postCost={post.cost}
+                      toolkitHref={toolkitHref}
+                      canLoadInToolkit={canLoadInToolkit}
+                    />
                   </section>
                 )}
 
@@ -1000,8 +1119,8 @@ export function CommunityPostDetailView({
                       onClick={() => setReportOpen((v) => !v)}
                       className={`${actionBtnClass} ${
                         reportOpen
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'text-secondary hover:bg-rose-50 hover:text-rose-700'
+                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          : 'text-secondary hover:bg-rose-500/15 hover:text-rose-700 dark:hover:text-rose-300'
                       }`}
                     >
                       <Flag className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1013,8 +1132,8 @@ export function CommunityPostDetailView({
                 </div>
 
                 {reportOpen && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs">
-                    <span className="font-semibold text-rose-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3.5 py-2.5 text-xs">
+                    <span className="font-semibold text-rose-800 dark:text-rose-200">
                       {isEnglish ? 'Report reason:' : 'Alasan laporan:'}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -1025,7 +1144,7 @@ export function CommunityPostDetailView({
                             type="button"
                             disabled={reportSubmitting}
                             onClick={() => void handleReportPost(reason)}
-                            className="min-h-10 rounded-full border border-rose-300 bg-surface px-3 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-500/15 disabled:opacity-50"
+                            className="min-h-10 rounded-full border border-rose-500/35 bg-surface px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
                           >
                             {reason}
                           </button>
@@ -1038,13 +1157,13 @@ export function CommunityPostDetailView({
                 {actionError && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+                    className="rounded-lg border border-amber-500/35 bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
                   >
                     {actionError}
                   </p>
                 )}
                 {reportDone && (
-                  <p role="status" className="text-xs font-medium text-emerald-700">
+                  <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
                     {reportDone}
                   </p>
                 )}
@@ -1061,14 +1180,49 @@ export function CommunityPostDetailView({
               id="post-comments"
               className="box-border w-full max-w-full min-w-0 space-y-4 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-6"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-default pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default pb-3">
                 <h2 className="flex items-center gap-2 font-sans text-lg font-bold text-primary">
                   <MessageSquare className="h-5 w-5 text-accent-cta" aria-hidden="true" />
                   <span>
                     {isEnglish ? 'Discussion & Replies' : 'Diskusi & Komentar'} ({comments.length})
                   </span>
                 </h2>
+                {isHelpPost && (
+                  <span className="text-xs font-medium text-secondary">
+                    {helpfulComment
+                      ? isEnglish
+                        ? 'Resolution marked below'
+                        : 'Solusi terpilih ditandai di bawah'
+                      : isEnglish
+                        ? 'Help / Fix Q&A · Mark the helpful answer'
+                        : 'Help / Fix · Tandai jawaban paling membantu'}
+                  </span>
+                )}
               </div>
+
+              {isHelpPost && helpfulComment && (
+                <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/15 p-3.5 text-xs">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                      <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isEnglish
+                          ? `Helpful Answer by ${helpfulComment.comment.author.name}`
+                          : `Solusi Terpilih oleh ${helpfulComment.comment.author.name}`}
+                      </span>
+                    </p>
+                    {helpfulComment.cleanText && (
+                      <p className="line-clamp-2 text-primary">{helpfulComment.cleanText}</p>
+                    )}
+                  </div>
+                  <a
+                    href={`#comment-${helpfulComment.comment.id}`}
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-lg border border-emerald-500/35 bg-surface px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-subtle dark:text-emerald-300 sm:min-h-9 ${focusRing}`}
+                  >
+                    {isEnglish ? 'Jump to answer' : 'Lihat solusi'}
+                  </a>
+                </div>
+              )}
 
               {comments.length === 0 ? (
                 <p className="text-sm text-secondary">
@@ -1078,79 +1232,218 @@ export function CommunityPostDetailView({
                 </p>
               ) : (
                 <ul className="space-y-3.5">
-                  {comments.map((comment) => {
-                    const cStyle = comment.author.visualStyle ?? DEFAULT_PROFILE_VISUAL_STYLE;
-                    const cRole =
-                      COMMUNITY_ROLE_META[comment.author.role] ?? COMMUNITY_ROLE_META.fan;
-                    return (
-                      <li
-                        key={comment.id}
-                        className="flex min-w-0 gap-3 rounded-xl border border-default bg-canvas p-3"
-                      >
-                        <ProfileAvatarFrame
-                          userId={comment.author.userId}
-                          visualStyle={cStyle}
-                          accentColor={comment.author.accentColor}
-                          size="sm"
-                          sizeClassName="h-8 w-8"
-                        >
-                          {comment.author.avatarUrl ? (
-                            <img
-                              src={comment.author.avatarUrl}
-                              alt=""
-                              width={32}
-                              height={32}
-                              loading="lazy"
-                              decoding="async"
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-full w-full place-items-center bg-accent-subtle text-[11px] font-semibold text-accent-cta">
-                              {comment.author.name.slice(0, 2).toUpperCase() || 'VT'}
-                            </span>
-                          )}
-                        </ProfileAvatarFrame>
+                  {parsedThread.topLevel.map(({ comment, cleanText }) => {
+                    const childReplies = parsedThread.repliesMap.get(comment.id) ?? [];
+                    const renderCommentCard = (
+                      item: CommunityCommentDetail,
+                      itemText: string,
+                      replyTargetId: string,
+                      replyToName: string | null,
+                    ) => {
+                      const cStyle = item.author.visualStyle ?? DEFAULT_PROFILE_VISUAL_STYLE;
+                      const cRole =
+                        COMMUNITY_ROLE_META[item.author.role] ?? COMMUNITY_ROLE_META.fan;
+                      const isHelpfulAnswer = isHelpPost && threadSignals.helpfulAnswerId === item.id;
+                      const voteCount = threadSignals.helpfulVotes[item.id] ?? 0;
+                      const viewerVoted = threadSignals.votedCommentIds.includes(item.id);
+                      const isOriginalPoster =
+                        Boolean(item.byUserId) && item.byUserId === post.byUserId;
 
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                            {comment.author.profileHref ? (
-                              <Link
-                                href={comment.author.profileHref}
-                                className="font-semibold text-primary hover:text-accent-cta"
-                              >
-                                {comment.author.name}
-                              </Link>
+                      return (
+                        <div
+                          id={`comment-${item.id}`}
+                          className={`flex min-w-0 gap-3 rounded-xl border p-3 transition-colors ${
+                            isHelpfulAnswer
+                              ? 'border-emerald-500/45 bg-emerald-500/10'
+                              : 'border-default bg-canvas'
+                          }`}
+                        >
+                          <ProfileAvatarFrame
+                            userId={item.author.userId}
+                            visualStyle={cStyle}
+                            accentColor={item.author.accentColor}
+                            size="sm"
+                            sizeClassName="h-8 w-8"
+                          >
+                            {item.author.avatarUrl ? (
+                              <img
+                                src={item.author.avatarUrl}
+                                alt=""
+                                width={32}
+                                height={32}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-cover"
+                              />
                             ) : (
-                              <span className="font-semibold text-primary">
-                                {comment.author.name}
+                              <span className="grid h-full w-full place-items-center bg-accent-subtle text-[11px] font-semibold text-accent-cta">
+                                {item.author.name.slice(0, 2).toUpperCase() || 'VT'}
                               </span>
                             )}
-                            <ProfileIdentityBadges
-                              visualStyle={cStyle}
-                              accentColor={comment.author.accentColor}
-                              compact
-                            />
-                            <span className="text-secondary">
-                              {isEnglish ? cRole.en : cRole.id} ·{' '}
-                              {formatCommunityFullDate(comment.createdAt, isEnglish)}
-                            </span>
+                          </ProfileAvatarFrame>
+
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            {replyToName && (
+                              <p className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-accent-cta">
+                                <CornerDownRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {isEnglish ? `Replying to ${replyToName}` : `Membalas ${replyToName}`}
+                                </span>
+                              </p>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                              {item.author.profileHref ? (
+                                <Link
+                                  href={item.author.profileHref}
+                                  className="font-semibold text-primary hover:text-accent-cta"
+                                >
+                                  {item.author.name}
+                                </Link>
+                              ) : (
+                                <span className="font-semibold text-primary">
+                                  {item.author.name}
+                                </span>
+                              )}
+                              {isOriginalPoster && (
+                                <span className="rounded border border-accent-primary/35 bg-accent-subtle px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-accent-cta">
+                                  OP
+                                </span>
+                              )}
+                              <ProfileIdentityBadges
+                                visualStyle={cStyle}
+                                accentColor={item.author.accentColor}
+                                compact
+                              />
+                              {isHelpfulAnswer && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>{isEnglish ? 'Helpful Answer' : 'Solusi Membantu'}</span>
+                                </span>
+                              )}
+                              <span className="text-secondary">
+                                {isEnglish ? cRole.en : cRole.id} ·{' '}
+                                {formatCommunityFullDate(item.createdAt, isEnglish)}
+                              </span>
+                            </div>
+
+                            {itemText && (
+                              <p className="whitespace-pre-line break-words text-sm text-secondary">
+                                {itemText}
+                              </p>
+                            )}
+                            {item.gifUrl && (
+                              <CommentGifDisplay
+                                src={item.gifUrl}
+                                alt={itemText || 'GIF komentar'}
+                              />
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                aria-pressed={viewerVoted}
+                                onClick={() => setThreadSignals(toggleCommentHelpfulVote(post.id, item.id))}
+                                className={`inline-flex min-h-11 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-8 ${focusRing} ${
+                                  viewerVoted
+                                    ? 'border-accent-primary/40 bg-accent-subtle text-accent-cta'
+                                    : 'border-default bg-surface text-secondary hover:text-primary'
+                                }`}
+                              >
+                                <ThumbsUp className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>{isEnglish ? 'Helpful' : 'Membantu'}</span>
+                                {voteCount > 0 && (
+                                  <span className="font-mono tabular-nums">({voteCount})</span>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStartReply(
+                                    replyTargetId,
+                                    item.author.name,
+                                    itemText || 'GIF',
+                                  )
+                                }
+                                className={`inline-flex min-h-11 items-center gap-1 rounded-lg border border-default bg-surface px-2.5 py-1 text-[11px] font-semibold text-secondary transition-colors hover:text-primary sm:min-h-8 ${focusRing}`}
+                              >
+                                <CornerDownRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>{isEnglish ? 'Reply' : 'Balas'}</span>
+                              </button>
+
+                              {isHelpPost && (
+                                <button
+                                  type="button"
+                                  aria-pressed={isHelpfulAnswer}
+                                  onClick={() =>
+                                    setThreadSignals(toggleHelpfulAnswerMark(post.id, item.id))
+                                  }
+                                  className={`inline-flex min-h-11 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-8 ${focusRing} ${
+                                    isHelpfulAnswer
+                                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-default bg-surface text-secondary hover:border-emerald-500/35 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                  }`}
+                                >
+                                  <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <span>
+                                    {isHelpfulAnswer
+                                      ? isEnglish
+                                        ? 'Marked Helpful'
+                                        : 'Solusi Terpilih'
+                                      : isEnglish
+                                        ? 'Mark Helpful'
+                                        : 'Tandai Solusi'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          {comment.text && (
-                            <p className="whitespace-pre-line break-words text-sm text-secondary">
-                              {comment.text}
-                            </p>
-                          )}
-                          {comment.gifUrl && (
-                            <CommentGifDisplay
-                              src={comment.gifUrl}
-                              alt={comment.text || 'GIF komentar'}
-                            />
-                          )}
                         </div>
+                      );
+                    };
+
+                    return (
+                      <li key={comment.id} className="space-y-2">
+                        {renderCommentCard(comment, cleanText, comment.id, null)}
+                        {childReplies.length > 0 && (
+                          <ul className="ml-4 space-y-2 border-l-2 border-default pl-3 sm:ml-8 sm:pl-4">
+                            {childReplies.map((reply) => (
+                              <li key={reply.comment.id}>
+                                {renderCommentCard(
+                                  reply.comment,
+                                  reply.cleanText,
+                                  comment.id,
+                                  reply.replyToName,
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
+              )}
+
+              {replyingTo && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-primary/35 bg-accent-subtle px-3 py-2 text-xs">
+                  <span className="min-w-0 truncate text-primary">
+                    <span className="font-semibold text-accent-cta">
+                      {isEnglish ? 'Replying to ' : 'Membalas '}
+                      {replyingTo.authorName}:
+                    </span>{' '}
+                    <span className="text-secondary">{replyingTo.snippet}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyingTo(null)}
+                    aria-label={isEnglish ? 'Cancel reply target' : 'Batalkan target balasan'}
+                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-default bg-surface text-secondary hover:text-primary ${focusRing}`}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               )}
 
               {selectedGif && (
@@ -1175,7 +1468,7 @@ export function CommunityPostDetailView({
                     type="button"
                     onClick={() => setSelectedGif(null)}
                     aria-label={isEnglish ? 'Remove selected GIF' : 'Hapus GIF terpilih'}
-                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-default text-secondary hover:bg-red-50 hover:text-status-danger ${focusRing}`}
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-default text-secondary hover:bg-rose-500/15 hover:text-status-danger ${focusRing}`}
                   >
                     <X className="h-4 w-4" />
                   </button>
