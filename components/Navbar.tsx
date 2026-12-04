@@ -31,7 +31,12 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FocusEvent as ReactFocusEvent, MouseEvent as ReactMouseEvent, ReactElement } from 'react';
+import type {
+  FocusEvent as ReactFocusEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactElement,
+} from 'react';
 import AuthNavigation from '@/components/vicitech/auth/AuthNavigation';
 import ThemeToggle from '@/components/ThemeToggle';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -77,6 +82,21 @@ interface NavbarProps {
 type OpenMenu = DesktopNavUmbrellaId | 'notifications' | 'account' | null;
 
 const SHELL_ROUTES = ['/market', '/community'];
+
+function getActiveSpotlightAnchorX(activeUmbrella: DesktopNavUmbrellaId | null): string {
+  switch (activeUmbrella) {
+    case 'market':
+      return '34%';
+    case 'toolkit':
+      return '46%';
+    case 'services':
+      return '56%';
+    case 'community':
+      return '66%';
+    default:
+      return '50%';
+  }
+}
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50';
@@ -274,7 +294,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
   const pathname = usePathname();
   const router = useRouter();
   const { t, language, setLanguage } = useLanguage();
-  const { navbarScrollBehavior } = useUserSettings();
+  const { navbarScrollBehavior, reducedMotion } = useUserSettings();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [role, setRole] = useState<UserRole>(initialRole);
@@ -288,6 +308,8 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
 
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const navPillRef = useRef<HTMLDivElement | null>(null);
+  const spotlightRafRef = useRef<number | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const lastHoverOpenRef = useRef<{ readonly id: DesktopNavUmbrellaId; readonly ts: number } | null>(null);
   const currentUserIdRef = useRef<string | null>(null);
@@ -308,6 +330,14 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
   }, []);
 
   useEffect(() => clearHoverCloseTimer, [clearHoverCloseTimer]);
+
+  useEffect(() => {
+    return () => {
+      if (spotlightRafRef.current !== null) {
+        window.cancelAnimationFrame(spotlightRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = (): void => {
@@ -656,6 +686,76 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
   const isMessagesRoute = pathname === '/messages' || Boolean(pathname?.startsWith('/messages/'));
   const isProfileRoute = pathname === '/profile' || Boolean(pathname?.startsWith('/profile/'));
   const isSettingsRoute = pathname === '/settings' || Boolean(pathname?.startsWith('/settings/'));
+  const collapseOnScroll = isScrolled && navbarScrollBehavior === 'collapse';
+
+  const applyRestingSpotlight = useCallback(() => {
+    const pill = navPillRef.current;
+    if (!pill) return;
+
+    let anchorX = getActiveSpotlightAnchorX(activeUmbrella);
+    if (activeUmbrella) {
+      const target = pill.querySelector<HTMLElement>(`[data-nav-pillar="${activeUmbrella}"]`);
+      if (target) {
+        const pillRect = pill.getBoundingClientRect();
+        const itemRect = target.getBoundingClientRect();
+        if (pillRect.width > 0 && itemRect.width > 0) {
+          anchorX = `${Math.round(itemRect.left - pillRect.left + itemRect.width / 2)}px`;
+        }
+      }
+    }
+
+    pill.style.setProperty('--spotlight-x', anchorX);
+    pill.style.setProperty('--spotlight-y', '50%');
+  }, [activeUmbrella]);
+
+  useEffect(() => {
+    applyRestingSpotlight();
+    if (reducedMotion && navPillRef.current) {
+      delete navPillRef.current.dataset.spotlightHover;
+    }
+  }, [applyRestingSpotlight, collapseOnScroll, pathname, reducedMotion]);
+
+  const handleNavPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === 'touch' || reducedMotion) return;
+      if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-reduced-motion') === 'true') {
+        return;
+      }
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+        return;
+      }
+      const pill = navPillRef.current;
+      if (!pill) return;
+
+      const { clientX, clientY } = event;
+      if (spotlightRafRef.current !== null) {
+        window.cancelAnimationFrame(spotlightRafRef.current);
+      }
+      spotlightRafRef.current = window.requestAnimationFrame(() => {
+        spotlightRafRef.current = null;
+        const rect = pill.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const x = Math.max(0, Math.min(rect.width, Math.round(clientX - rect.left)));
+        const y = Math.max(0, Math.min(rect.height, Math.round(clientY - rect.top)));
+        pill.style.setProperty('--spotlight-x', `${x}px`);
+        pill.style.setProperty('--spotlight-y', `${y}px`);
+        pill.dataset.spotlightHover = 'true';
+      });
+    },
+    [reducedMotion],
+  );
+
+  const handleNavPointerLeave = useCallback(() => {
+    if (spotlightRafRef.current !== null) {
+      window.cancelAnimationFrame(spotlightRafRef.current);
+      spotlightRafRef.current = null;
+    }
+    const pill = navPillRef.current;
+    if (pill) {
+      delete pill.dataset.spotlightHover;
+    }
+    applyRestingSpotlight();
+  }, [applyRestingSpotlight]);
 
   const handleHrefClick = useCallback(
     (event: ReactMouseEvent<HTMLAnchorElement>, href: string) => {
@@ -790,8 +890,6 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
 
   if (pathname && isShellOwnedRoute(pathname)) return null;
 
-  const collapseOnScroll = isScrolled && navbarScrollBehavior === 'collapse';
-
   return (
     <>
       {/* ───────── Floating Pill Navbar (Progressive Disclosure) ───────── */}
@@ -801,6 +899,10 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
         }`}
       >
         <div
+          ref={navPillRef}
+          data-has-active-pillar={activeUmbrella ? 'true' : 'false'}
+          onPointerMove={handleNavPointerMove}
+          onPointerLeave={handleNavPointerLeave}
           className={`pointer-events-auto mx-auto flex h-14 w-full items-center justify-between gap-2 rounded-none px-3 transition-all duration-300 ease-smooth motion-reduce:transition-none md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:rounded-full ${
             styles.floatingPill ?? ''
           } ${isScrolled ? (styles.floatingPillScrolled ?? '') : ''} ${
@@ -809,13 +911,18 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
               : 'md:h-[64px] md:max-w-6xl md:gap-4 md:pl-5 md:pr-3.5'
           }`}
         >
+          <div aria-hidden="true" className={styles.spotlightLayer ?? ''}>
+            <span className={styles.spotlightSurface ?? ''} />
+            <span className={styles.spotlightBorder ?? ''} />
+          </div>
+
           {/* Left: Brand Logo -> Beranda ("/") */}
           <Link
             href="/"
             onClick={(event) => handleHrefClick(event, '/')}
             title={t.nav.homeAria}
             aria-label={t.nav.homeAria}
-            className={`inline-flex min-h-10 w-fit shrink-0 items-center justify-self-start rounded-full pr-1 transition-all duration-300 ease-smooth hover:opacity-85 motion-reduce:transition-none ${
+            className={`relative inline-flex min-h-10 w-fit shrink-0 items-center justify-self-start rounded-full pr-1 transition-all duration-300 ease-smooth hover:opacity-85 motion-reduce:transition-none ${
               collapseOnScroll ? 'gap-2' : 'gap-2.5'
             } ${focusRing}`}
           >
@@ -839,7 +946,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                 hoverCloseTimerRef.current = null;
               }, 120);
             }}
-            className={`hidden items-center justify-self-center transition-all duration-300 ease-smooth motion-reduce:transition-none md:flex ${
+            className={`relative hidden items-center justify-self-center transition-all duration-300 ease-smooth motion-reduce:transition-none md:flex ${
               collapseOnScroll ? 'gap-1.5 lg:gap-2' : 'gap-2 lg:gap-3'
             }`}
           >
@@ -857,6 +964,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                   <Link
                     key={group.id}
                     href={group.href}
+                    data-nav-pillar={group.id}
                     onClick={(event) => handleHrefClick(event, group.href ?? '/community')}
                     title={groupLabel}
                     aria-label={groupLabel}
@@ -899,6 +1007,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                 >
                   <button
                     type="button"
+                    data-nav-pillar={group.id}
                     onClick={() => toggleUmbrellaClick(group.id)}
                     title={groupLabel}
                     aria-label={groupLabel}
@@ -989,7 +1098,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
           </nav>
 
           {/* Right: Streamlined Utilities (Theme, Search, Cart, Notif & DM, Account) */}
-          <div className="flex shrink-0 items-center justify-self-end gap-0.5 sm:gap-1.5">
+          <div className="relative flex shrink-0 items-center justify-self-end gap-0.5 sm:gap-1.5">
             {/* 0. Theme Switcher (Light / Pixel Obsidian Dark) */}
             <ThemeToggle />
 

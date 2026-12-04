@@ -1,9 +1,77 @@
 .floatingPill {
+  position: relative;
+  --spotlight-x: 50%;
+  --spotlight-y: 50%;
+  --nav-spotlight-surface: rgba(234, 88, 12, 0.12);
+  --nav-spotlight-surface-mid: rgba(234, 88, 12, 0.04);
+  --nav-spotlight-border: rgba(234, 88, 12, 0.62);
+  --nav-spotlight-border-mid: rgba(234, 88, 12, 0.16);
   background-color: var(--bg-glass, rgba(255, 255, 255, 0.85));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-default, #e4e2dd);
   box-shadow: none;
+}
+
+.spotlightLayer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.spotlightSurface {
+  position: absolute;
+  inset: 0;
+  opacity: 0.24;
+  transition: opacity 220ms var(--ease-smooth, cubic-bezier(0.22, 1, 0.36, 1));
+  background: radial-gradient(
+    240px circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
+    var(--nav-spotlight-surface) 0%,
+    var(--nav-spotlight-surface-mid) 42%,
+    transparent 72%
+  );
+}
+
+.spotlightBorder {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  opacity: 0.32;
+  transition: opacity 220ms var(--ease-smooth, cubic-bezier(0.22, 1, 0.36, 1));
+  background: radial-gradient(
+    190px circle at var(--spotlight-x, 50%) 100%,
+    var(--nav-spotlight-border) 0%,
+    var(--nav-spotlight-border-mid) 52%,
+    transparent 76%
+  );
+}
+
+.floatingPill[data-has-active-pillar='true'] .spotlightSurface {
+  opacity: 0.48;
+}
+
+.floatingPill[data-has-active-pillar='true'] .spotlightBorder {
+  opacity: 0.6;
+}
+
+.floatingPill[data-spotlight-hover='true'] .spotlightSurface,
+.floatingPill[data-spotlight-hover='true'] .spotlightBorder {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .spotlightSurface {
+    opacity: 0.65;
+  }
+
+  .spotlightBorder {
+    opacity: 0.78;
+  }
 }
 
 .floatingPillScrolled {
@@ -205,17 +273,38 @@
 }
 
 :global(html[data-reduced-motion='true']) .navLabel,
-:global(html[data-reduced-motion='true']) .mobileNavLabel {
-  transition: none;
+:global(html[data-reduced-motion='true']) .mobileNavLabel,
+:global(html[data-reduced-motion='true']) .spotlightSurface,
+:global(html[data-reduced-motion='true']) .spotlightBorder {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlightSurface,
+  .spotlightBorder {
+    transition: none !important;
+  }
 }
 
 :global(html[data-theme='dark']) .floatingPill {
+  --nav-spotlight-surface: rgba(225, 29, 72, 0.18);
+  --nav-spotlight-surface-mid: rgba(244, 63, 94, 0.06);
+  --nav-spotlight-border: rgba(225, 29, 72, 0.88);
+  --nav-spotlight-border-mid: rgba(244, 63, 94, 0.28);
   background-color: #12151c;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-radius: 0;
   border-bottom: 2px solid #2a303c;
   box-shadow: 0 4px 0 #000000;
+}
+
+:global(html[data-theme='dark']) .spotlightBorder {
+  height: 2px;
+}
+
+:global(html[data-theme='dark'][data-pixel-intensity='subtle']) .spotlightBorder {
+  height: 1px;
 }
 
 @media (min-width: 768px) {
@@ -298,6 +387,11 @@
 
 :global(html[data-theme='dark'][data-pixel-intensity='subtle']) .dragHandle {
   border-radius: 9999px;
+}
+
+:global(html[data-high-contrast='true']) .spotlightLayer,
+:global(html[data-theme='dark'][data-high-contrast='true']) .spotlightLayer {
+  opacity: 0 !important;
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .floatingPill {
