@@ -14,6 +14,7 @@ import {
   isSampleCatalogProduct,
   resolveCameraProductionSubtype,
 } from '@/lib/market/camera-production';
+import type { ProductPresetMatchResult } from '@/lib/market/preset-compatibility';
 import {
   buildCheckoutPayloadFromProduct,
   formatIdr,
@@ -22,7 +23,6 @@ import {
   getProductHref,
   getProductPrimaryImage,
   getProductTrustBadge,
-  getSellerLabel,
   getStockMeta,
   getTrustBadgeClassName,
 } from '@/lib/market/product-presenter';
@@ -33,6 +33,7 @@ interface MarketProductCardProps {
   readonly product: ProductRow;
   readonly isPriorityImage?: boolean;
   readonly className?: string;
+  readonly presetMatch?: ProductPresetMatchResult | null;
   readonly onOpenDatasheet?: (product: ProductRow) => void;
 }
 
@@ -40,6 +41,7 @@ export function MarketProductCard({
   product,
   isPriorityImage = false,
   className = '',
+  presetMatch = null,
   onOpenDatasheet,
 }: MarketProductCardProps): ReactElement {
   const { t, language, isEnglish } = useLanguage();
@@ -49,7 +51,7 @@ export function MarketProductCard({
   const primaryImage = getProductPrimaryImage(product);
   const stockMeta = getStockMeta(product.stock_status);
   const trustBadge = getProductTrustBadge(product);
-  const specs = getHighlightSpecs(product, 3, language);
+  const specs = getHighlightSpecs(product, 2, language);
   const isCamProd = isCameraProductionProduct(product);
   const gearSubtype = resolveCameraProductionSubtype(product);
   const partnerAttribution = extractPartnerAttribution(product);
@@ -139,29 +141,49 @@ export function MarketProductCard({
           <span className="truncate font-semibold uppercase tracking-wide text-accent-cta">
             {categoryDisplay}
           </span>
-          <span className="shrink-0 font-medium">{getSellerLabel(product.seller_type)}</span>
+          {presetMatch?.compatible && (
+            <span
+              title={isEnglish ? presetMatch.reasonEn : presetMatch.reasonId}
+              className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+            >
+              <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{isEnglish ? presetMatch.badgeEn : presetMatch.badgeId}</span>
+            </span>
+          )}
         </div>
 
-        {partnerAttribution.isPartnerListing && (
-          <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="inline-flex max-w-full items-center gap-1 rounded border border-accent-primary/35 bg-accent-subtle px-2 py-0.5 text-[11px] font-semibold text-accent-hover">
-              <Store className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {isEnglish ? 'Partner' : 'Mitra'}: {partnerAttribution.partnerName}
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+          {partnerAttribution.isPartnerListing ? (
+            <>
+              <span className="inline-flex max-w-full items-center gap-1 rounded border border-accent-primary/35 bg-accent-subtle px-2 py-0.5 text-[11px] font-semibold text-accent-hover">
+                <Store className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {isEnglish ? 'Partner' : 'Mitra'}: {partnerAttribution.partnerName}
+                </span>
               </span>
+              {partnerAttribution.partnerVerified ? (
+                <span className="vt-badge-live inline-flex shrink-0 items-center gap-1 text-[10px]">
+                  <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Partner Verified</span>
+                </span>
+              ) : (
+                <span className="shrink-0 rounded border border-default bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-secondary">
+                  Partner Listing
+                </span>
+              )}
+              {partnerAttribution.conditionGrade && (
+                <span className="shrink-0 truncate rounded border border-default bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-secondary">
+                  {partnerAttribution.conditionGrade}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded border border-default bg-subtle px-2 py-0.5 text-[11px] font-semibold text-primary">
+              <BadgeCheck className="h-3 w-3 shrink-0 text-accent-cta" aria-hidden="true" />
+              <span>ViciTech Official</span>
             </span>
-            {partnerAttribution.partnerVerified ? (
-              <span className="vt-badge-live inline-flex shrink-0 items-center gap-1 text-[10px]">
-                <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>Partner Verified</span>
-              </span>
-            ) : (
-              <span className="shrink-0 rounded border border-default bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-secondary">
-                Partner Listing
-              </span>
-            )}
-          </div>
-        )}
+          )}
+        </div>
 
         <Link
           href={href}
@@ -176,7 +198,7 @@ export function MarketProductCard({
         {specs.length > 0 && (
           <ul
             aria-label={isEnglish ? 'Key specifications summary' : 'Ringkasan spesifikasi utama'}
-            className="mt-3 flex flex-wrap gap-1.5"
+            className="mt-2.5 flex flex-wrap gap-1.5"
           >
             {specs.map((spec) => (
               <li
@@ -192,26 +214,27 @@ export function MarketProductCard({
         )}
 
         {/* Bottom-aligned Price & Action Footer */}
-        <div className="mt-auto space-y-2.5 border-t border-default pt-3.5">
-          <div className="flex items-baseline justify-between gap-2 pt-0.5">
-            <p className="text-xs font-medium text-secondary">
-              {isEnglish ? 'Price' : 'Harga'}
-            </p>
-            <p className="truncate font-mono text-base font-bold tabular-nums text-primary sm:text-lg">
-              {formatIdr(product.price)}
-            </p>
+        <div className="mt-auto space-y-2.5 border-t border-default pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-secondary">
+                {isEnglish ? 'Price' : 'Harga'}
+              </p>
+              <p className="truncate font-mono text-base font-bold tabular-nums text-primary sm:text-lg">
+                {formatIdr(product.price)}
+              </p>
+            </div>
+            {onOpenDatasheet && (
+              <button
+                type="button"
+                onClick={() => onOpenDatasheet(product)}
+                className="vt-motion-press inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-default bg-subtle px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-strong hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              >
+                <FileText className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+                <span>{isEnglish ? 'Specs' : 'Datasheet'}</span>
+              </button>
+            )}
           </div>
-
-          {onOpenDatasheet && (
-            <button
-              type="button"
-              onClick={() => onOpenDatasheet(product)}
-              className="vt-motion-press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-default bg-subtle px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-strong hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
-            >
-              <FileText className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
-              <span>{t.routes.market.datasheetTitle}</span>
-            </button>
-          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -220,10 +243,14 @@ export function MarketProductCard({
               disabled={!stockMeta.isAvailable}
               aria-label={
                 stockMeta.isAvailable
-                  ? `Tambah ${product.title} ke keranjang`
-                  : `${product.title} sedang habis`
+                  ? isEnglish
+                    ? `Add ${product.title} to cart`
+                    : `Tambah ${product.title} ke keranjang`
+                  : isEnglish
+                    ? `${product.title} is out of stock`
+                    : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-10 items-center justify-center gap-1 rounded-lg border border-default bg-canvas px-2 py-1.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:border-strong hover:bg-subtle active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-default bg-canvas px-2 py-1.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:border-strong hover:bg-subtle active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               {justAdded ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-status-live" strokeWidth={2} aria-hidden="true" />
@@ -231,7 +258,17 @@ export function MarketProductCard({
                 <ShoppingCart className="h-3.5 w-3.5 shrink-0 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
               )}
               <span key={justAdded ? 'added' : 'ready'} className={justAdded ? 'vt-motion-pop' : ''}>
-                {!stockMeta.isAvailable ? 'Habis' : justAdded ? 'Masuk' : '+ Keranjang'}
+                {!stockMeta.isAvailable
+                  ? isEnglish
+                    ? 'Sold Out'
+                    : 'Habis'
+                  : justAdded
+                    ? isEnglish
+                      ? 'Added'
+                      : 'Masuk'
+                    : isEnglish
+                      ? '+ Cart'
+                      : '+ Keranjang'}
               </span>
             </button>
 
@@ -241,12 +278,24 @@ export function MarketProductCard({
               disabled={!stockMeta.isAvailable}
               aria-label={
                 stockMeta.isAvailable
-                  ? `Beli sekarang ${product.title}`
-                  : `${product.title} sedang habis`
+                  ? isEnglish
+                    ? `Buy ${product.title} now`
+                    : `Beli sekarang ${product.title}`
+                  : isEnglish
+                    ? `${product.title} is out of stock`
+                    : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-10 items-center justify-center rounded-lg bg-accent-primary px-2 py-1.5 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center rounded-lg bg-accent-primary px-2 py-1.5 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
-              <span>{!stockMeta.isAvailable ? 'Stok Habis' : 'Beli Sekarang'}</span>
+              <span>
+                {!stockMeta.isAvailable
+                  ? isEnglish
+                    ? 'Out of Stock'
+                    : 'Stok Habis'
+                  : isEnglish
+                    ? 'Buy Now'
+                    : 'Beli Sekarang'}
+              </span>
             </button>
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
   MessageSquare, ThumbsUp, Share2, Tag, User, Users, Award, PenSquare, Search, Image as ImageIcon, Send,
   CheckCircle2, HelpCircle, BookOpen, Cpu, Megaphone, X, LoaderCircle, Video, AlertCircle, Smile,
   Gamepad2, Code2, Palette, Laugh, Flag, ChevronDown, ChevronUp, Bookmark, ArrowUpRight,
+  Sliders, Star, Wrench, Clock, Flame,
 } from "lucide-react";
 import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -27,11 +28,17 @@ import {
 import {
   COMMUNITY_BOOKMARKS_STORAGE_KEY,
   COMMUNITY_BOOKMARKS_UPDATED_EVENT,
+  COMMUNITY_POST_FORMAT_META,
   extractHardwareSpecs,
   loadCommunityBookmarks,
+  resolveCommunityPostFormat,
   resolveCommunityPostHref,
   toggleCommunityBookmark,
 } from "@/lib/community/community-posts";
+import {
+  buildToolkitUrlFromPost,
+  hasLoadableToolkitSpecs,
+} from "@/lib/toolkit/build-handoff";
 import {
   CommentGifDisplay,
   CommunityGifPicker,
@@ -58,14 +65,25 @@ const MediaLightbox = dynamic(
 const CATEGORIES = {
   all: { label: "Semua Postingan", icon: MessageSquare },
   hardware: { label: "Hardware & Rakit", icon: Cpu, cls: "border-accent-primary/30 bg-accent-subtle text-accent-hover" },
-  gaming: { label: "Gaming & Mabar", icon: Gamepad2, cls: "border-emerald-600/20 bg-emerald-50 text-emerald-800" },
+  gaming: { label: "Gaming & Mabar", icon: Gamepad2, cls: "border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   dev: { label: "Dev & Coding", icon: Code2, cls: "border-default bg-subtle text-primary" },
   creative: { label: "Desain & Kreatif", icon: Palette, cls: "border-accent-primary/25 bg-accent-subtle text-primary" },
-  qa: { label: "Tanya Jawab Teknis", icon: HelpCircle, cls: "border-sky-600/20 bg-sky-50 text-sky-800" },
-  guide: { label: "Panduan & Diskusi", icon: BookOpen, cls: "border-emerald-600/20 bg-emerald-50 text-emerald-800" },
-  meme: { label: "Meme Tech", icon: Laugh, cls: "border-amber-600/20 bg-amber-50 text-amber-800" },
+  qa: { label: "Tanya Jawab Teknis", icon: HelpCircle, cls: "border-sky-600/25 bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  guide: { label: "Panduan & Diskusi", icon: BookOpen, cls: "border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  meme: { label: "Meme Tech", icon: Laugh, cls: "border-amber-600/25 bg-amber-500/15 text-amber-800 dark:text-amber-300" },
   news: { label: "Pengumuman Resmi", icon: Megaphone, cls: "border-accent-primary bg-accent-primary font-semibold text-white shadow-card" },
 };
+
+const FORMAT_ORDER = ["all", "build", "help", "review", "discussion", "saved"];
+const FORMAT_ICONS = {
+  all: MessageSquare,
+  build: Cpu,
+  help: Wrench,
+  review: Star,
+  discussion: BookOpen,
+  saved: Bookmark,
+};
+const COMPOSER_FORMATS = ["build", "help", "review", "discussion"];
 
 const CAT_ORDER = ["all", "hardware", "gaming", "dev", "creative", "qa", "guide", "meme", "news"];
 const POSTABLE = ["hardware", "gaming", "dev", "creative", "qa", "guide", "meme"];
@@ -137,10 +155,10 @@ function mapDatabasePost(row) {
 }
 
 const ROLES = {
-  tech: { label: "Teknisi Tersertifikasi", cls: "border-emerald-600/20 bg-emerald-50 text-emerald-800", verified: true },
+  tech: { label: "Teknisi Tersertifikasi", cls: "border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", verified: true },
   lab: { label: "Admin Lab CBT", cls: "border-accent-primary/30 bg-accent-subtle text-accent-hover" },
   fan: { label: "Penggemar Hardware", cls: "border-default bg-subtle text-secondary" },
-  buyer: { label: "Tim Pengadaan IT", cls: "border-amber-600/20 bg-amber-50 text-amber-800" },
+  buyer: { label: "Tim Pengadaan IT", cls: "border-amber-600/25 bg-amber-500/15 text-amber-800 dark:text-amber-300" },
   team: { label: "Tim ViciTech", cls: "border-accent-primary bg-accent-primary text-white", verified: true },
 };
 
@@ -181,6 +199,10 @@ const FALLBACK_SAMPLE_POSTS = [
     "Baru selesai dirakit akhir pekan ini. Mayoritas game esports berjalan di atas 140 FPS pada resolusi 1080p dan suhu terjaga di bawah 65 °C. #RTX4060 #Ryzen5 #BudgetBuild",
     94, [["rizky", 250, "Cable management-nya rapi! PSU 550 W Bronze sudah sangat cukup untuk kombinasi ini."]],
     { cost: 13900000, specs: [["CPU", "AMD Ryzen 5 7600"], ["GPU", "NVIDIA RTX 4060 8 GB"], ["RAM", "16 GB DDR5-5600"], ["Storage", "1 TB NVMe SSD"], ["PSU", "550 W 80+ Bronze"]] }),
+  mk("p4", "dewi", "guide", 480, "Review 6 bulan Lenovo ThinkPad T14 Gen 4 Recertified A+ untuk coding & kuliah",
+    "Setelah 6 bulan pemakaian harian Docker, VS Code, dan Figma, suhu idle stabil di 44 °C dan keyboard tetap nyaman dipakai maraton. Lolos Smart Bench IoT QC tanpa thermal throttling. #Review #ThinkPadGradeA #LaptopQC",
+    67, [["fajar", 410, "Baterainya rata-rata tahan berapa jam untuk compile proyek Node.js?"]],
+    { cost: 9800000, specs: [["Device", "Lenovo ThinkPad T14 Gen 4"], ["RAM", "16 GB DDR5-5600"], ["Storage", "512 GB NVMe SSD"], ["Rating", "4.8 / 5"]] }),
   mk("p6", "hendra", "guide", 4300, "Cara mencegah thermal throttling pada lab komputer sekolah",
     "Solusi efektif di lab berisi 36 PC:\n1. Bersihkan filter debu setiap semester.\n2. Lakukan repaste CPU yang usianya di atas 3 tahun.\n3. Jaga suhu ruangan di bawah 28 °C.\n#CBTSetup #ThermalThrottling #LabMaintenance",
     203, [["rizky", 4200, "Repaste memang langkah yang paling sering terlewat sekolah, padahal dampaknya besar."]]),
@@ -382,12 +404,21 @@ function RichText({ text, onTag }) {
 /* ───────────────────────── Post creator ───────────────────────── */
 
 function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) {
-  const { t } = useLanguage();
+  const { t, isEnglish } = useLanguage();
   const com = t.routes.community;
+  const [postFormat, setPostFormat] = useState("build");
   const [title, setTitle] = useState("");
   const [cat, setCat] = useState("hardware");
   const [body, setBody] = useState("");
   const [attachedSpecs, setAttachedSpecs] = useState(false);
+  const [specDraft, setSpecDraft] = useState({
+    cpu: "",
+    gpu: "",
+    ram: "",
+    storage: "",
+    psu: "",
+    cost: "",
+  });
   const [stagedMedia, setStagedMedia] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -398,6 +429,37 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
 
   const isPublishing = Boolean(publishStage);
   const tags = useMemo(() => [...new Set(body.match(TAG_RE) ?? [])], [body]);
+  const activeFormatMeta = COMMUNITY_POST_FORMAT_META[postFormat] || COMMUNITY_POST_FORMAT_META.build;
+
+  const handleSelectFormat = (fmt) => {
+    setPostFormat(fmt);
+    const targetDefault = COMMUNITY_POST_FORMAT_META[fmt]?.defaultCategory || "guide";
+    if (!["gaming", "dev", "creative", "meme", "news"].includes(cat)) {
+      setCat(targetDefault);
+    }
+    if (fmt === "build" && !attachedSpecs) {
+      setAttachedSpecs(true);
+    }
+  };
+
+  const handleAppendQuickTag = (tag) => {
+    setBody((prev) => {
+      if (prev.toLowerCase().includes(tag.toLowerCase())) return prev;
+      const trimmed = prev.trimEnd();
+      return trimmed ? `${trimmed} ${tag}` : `${tag} `;
+    });
+  };
+
+  const handleFillSampleSpecs = () => {
+    setSpecDraft({
+      cpu: "AMD Ryzen 5 7600",
+      gpu: "NVIDIA RTX 4060 8 GB",
+      ram: "16 GB DDR5-5600",
+      storage: "1 TB NVMe SSD",
+      psu: "550 W 80+ Bronze",
+      cost: "13900000",
+    });
+  };
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -468,12 +530,38 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
     setPublishStage(stagedMedia.length ? "uploading" : "saving");
     setError("");
     try {
+      const formatTagMap = {
+        build: "#BuildRig",
+        help: "#HelpFix",
+        review: "#Review",
+        discussion: "#DiskusiTech",
+      };
+      const ensuredFormatTag = formatTagMap[postFormat];
+      const mergedTags =
+        ensuredFormatTag && !tags.some((tItem) => tItem.toLowerCase() === ensuredFormatTag.toLowerCase())
+          ? [...tags, ensuredFormatTag]
+          : tags;
+
+      const cleanHardwareSpecs = {};
+      if (attachedSpecs) {
+        if (specDraft.cpu.trim()) cleanHardwareSpecs.cpu = specDraft.cpu.trim();
+        if (specDraft.gpu.trim()) cleanHardwareSpecs.gpu = specDraft.gpu.trim();
+        if (specDraft.ram.trim()) cleanHardwareSpecs.ram = specDraft.ram.trim();
+        if (specDraft.storage.trim()) cleanHardwareSpecs.storage = specDraft.storage.trim();
+        if (specDraft.psu.trim()) cleanHardwareSpecs.psu = specDraft.psu.trim();
+        const parsedCost = Number(String(specDraft.cost || "").replace(/[^0-9]/g, ""));
+        if (Number.isFinite(parsedCost) && parsedCost > 0) {
+          cleanHardwareSpecs.cost = parsedCost;
+        }
+      }
+
       const published = await onPublish({
         title: title.trim(),
         body: body.trim(),
         cat,
-        tags,
+        tags: mergedTags,
         attachedSpecs,
+        hardwareSpecs: Object.keys(cleanHardwareSpecs).length > 0 ? cleanHardwareSpecs : null,
         mediaFiles: stagedMedia,
         onStageChange: setPublishStage,
       });
@@ -482,6 +570,7 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
       setTitle("");
       setBody("");
       setAttachedSpecs(false);
+      setSpecDraft({ cpu: "", gpu: "", ram: "", storage: "", psu: "", cost: "" });
       setStagedMedia([]);
       setNotice(com.composerPublishedNotice);
     } catch (publishError) {
@@ -489,6 +578,19 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
     } finally {
       setPublishStage("");
     }
+  };
+
+  const formatPlaceholderMap = {
+    build: isEnglish
+      ? "Share your build parts, thermals, FPS or upgrade plan. Tap tags below to categorize faster."
+      : "Bagikan rincian rakitan, suhu kerja, FPS atau rencana upgrade. Ketuk tag cepat di bawah agar mudah ditemukan.",
+    help: isEnglish
+      ? "Describe your device model, symptoms, and steps you already tried (e.g. PSU wattage, beep codes)…"
+      : "Jelaskan seri perangkat, gejala kerusakan, PSU/suhu, dan langkah yang sudah dicoba…",
+    review: isEnglish
+      ? "Share honest pros, cons, thermals, battery/noise after real usage. #Review is tagged automatically."
+      : "Bagikan kelebihan, kekurangan, suhu, dan daya tahan setelah pemakaian nyata. Tag #Review ditambahkan otomatis.",
+    discussion: com.composerPrompts[cat] || PROMPTS[cat] || PROMPTS.guide,
   };
 
   const field = `vt-form-control box-border min-h-11 w-full max-w-full min-w-0 rounded-lg border border-default bg-canvas px-3 py-2.5 text-sm text-primary placeholder:text-secondary ${focusRing}`;
@@ -499,10 +601,46 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
       aria-labelledby="composer-title"
       className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-6"
     >
-      <h2 id="composer-title" className="tracking-tight flex min-w-0 items-start gap-2 font-sans text-lg font-bold leading-snug text-primary sm:items-center sm:text-xl">
-        <PenSquare className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary sm:mt-0" aria-hidden="true" />
-        <span className="min-w-0 break-words">{com.composerTitle}</span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="composer-title" className="tracking-tight flex min-w-0 items-start gap-2 font-sans text-lg font-bold leading-snug text-primary sm:items-center sm:text-xl">
+          <PenSquare className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary sm:mt-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{com.composerTitle}</span>
+        </h2>
+        <span className="font-mono text-[11px] font-medium text-secondary">
+          {isEnglish ? "Select Post Type" : "Pilih Format"}
+        </span>
+      </div>
+
+      {/* Format Post Selector Chips */}
+      <div
+        role="radiogroup"
+        aria-label={isEnglish ? "Choose post format" : "Pilih format postingan"}
+        className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4"
+      >
+        {COMPOSER_FORMATS.map((fmt) => {
+          const meta = COMMUNITY_POST_FORMAT_META[fmt];
+          const FormatIcon = FORMAT_ICONS[fmt] || MessageSquare;
+          const active = postFormat === fmt;
+          return (
+            <button
+              key={fmt}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => handleSelectFormat(fmt)}
+              className={`vt-motion-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${focusRing} ${
+                active
+                  ? "border-accent-primary bg-accent-subtle text-accent-cta shadow-sm"
+                  : "border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
+              }`}
+            >
+              <FormatIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{isEnglish ? meta.en : meta.id}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="mt-3.5 grid min-w-0 grid-cols-1 gap-3 sm:mt-4 sm:grid-cols-3">
         <div className="min-w-0 sm:col-span-2">
           <label htmlFor="post-title" className="mb-1.5 block text-xs font-medium text-primary sm:text-sm">{com.composerTitleLabel}</label>
@@ -522,9 +660,32 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
           rows={3}
           value={body}
           onChange={(e) => { setBody(e.target.value); setError(""); }}
-          placeholder={com.composerPrompts[cat] || PROMPTS[cat] || PROMPTS.hardware}
+          placeholder={formatPlaceholderMap[postFormat] || com.composerPrompts[cat] || PROMPTS.hardware}
           className={`${field} min-h-[5.5rem] resize-y sm:min-h-[6.75rem]`}
         />
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-secondary">
+            <Tag className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{isEnglish ? "Quick tags:" : "Tag cepat:"}</span>
+          </span>
+          {activeFormatMeta.suggestedTags.map((suggestedTag) => {
+            const added = body.toLowerCase().includes(suggestedTag.toLowerCase());
+            return (
+              <button
+                key={suggestedTag}
+                type="button"
+                onClick={() => handleAppendQuickTag(suggestedTag)}
+                className={`min-h-8 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${focusRing} ${
+                  added
+                    ? "border-accent-primary/40 bg-accent-subtle text-accent-cta"
+                    : "border-default bg-canvas text-secondary hover:border-accent-primary/40 hover:text-primary"
+                }`}
+              >
+                {suggestedTag}
+              </button>
+            );
+          })}
+        </div>
         {tags.length > 0 && (
           <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-secondary">
             <Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {com.composerTagsDetected}
@@ -595,13 +756,81 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
       )}
 
       {attachedSpecs && (
-        <div className="mt-3 flex min-w-0 gap-3 rounded-lg border border-default bg-canvas p-3">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-default bg-surface text-accent-primary"><Cpu className="h-5 w-5" /></div>
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-medium text-primary">{com.composerSpecSampleTitle}</p>
-            <p className="break-words text-xs text-secondary">{ATTACH_SPECS.map(([, v]) => v).join(" · ")}</p>
+        <div className="mt-3 space-y-2.5 rounded-xl border border-default bg-canvas p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <Cpu className="h-4 w-4 text-accent-primary" aria-hidden="true" />
+              <span>{isEnglish ? "Attached Setup / Build Specs" : "Lampirkan Spesifikasi Setup / Build"}</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleFillSampleSpecs}
+                className={`min-h-9 rounded-lg border border-default bg-surface px-2.5 py-1 text-[11px] font-semibold text-accent-cta hover:bg-subtle ${focusRing}`}
+              >
+                {isEnglish ? "Fill Example" : "Isi Contoh"}
+              </button>
+              <button
+                type="button"
+                aria-label={isEnglish ? "Close spec sheet" : "Hapus spec sheet"}
+                onClick={() => setAttachedSpecs(false)}
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-secondary hover:text-primary ${focusRing}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <button type="button" aria-label="Hapus spec sheet" onClick={() => setAttachedSpecs(false)} className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-secondary hover:text-primary ${focusRing}`}><X className="h-4 w-4" /></button>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input
+              type="text"
+              value={specDraft.cpu}
+              maxLength={80}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, cpu: e.target.value }))}
+              placeholder="CPU (cth. AMD Ryzen 5 7600)"
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-xs text-primary ${focusRing}`}
+            />
+            <input
+              type="text"
+              value={specDraft.gpu}
+              maxLength={80}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, gpu: e.target.value }))}
+              placeholder="GPU (cth. NVIDIA RTX 4060 8 GB)"
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-xs text-primary ${focusRing}`}
+            />
+            <input
+              type="text"
+              value={specDraft.ram}
+              maxLength={80}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, ram: e.target.value }))}
+              placeholder="RAM (cth. 16 GB DDR5-5600)"
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-xs text-primary ${focusRing}`}
+            />
+            <input
+              type="text"
+              value={specDraft.storage}
+              maxLength={80}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, storage: e.target.value }))}
+              placeholder="Storage (cth. 1 TB NVMe SSD)"
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-xs text-primary ${focusRing}`}
+            />
+            <input
+              type="text"
+              value={specDraft.psu}
+              maxLength={80}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, psu: e.target.value }))}
+              placeholder="PSU (cth. 550 W 80+ Bronze)"
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 text-xs text-primary ${focusRing}`}
+            />
+            <input
+              type="text"
+              inputMode="numeric"
+              value={specDraft.cost}
+              maxLength={24}
+              onChange={(e) => setSpecDraft((s) => ({ ...s, cost: e.target.value }))}
+              placeholder={isEnglish ? "Est. Total (Rp, optional)" : "Est. Harga Total (Rp, opsional)"}
+              className={`vt-form-control min-h-10 rounded-lg border border-default bg-surface px-2.5 py-1.5 font-mono text-xs text-primary ${focusRing}`}
+            />
+          </div>
         </div>
       )}
 
@@ -627,7 +856,7 @@ function Composer({ onPublish, sectionRef, titleInputRef, canPublishOfficial }) 
             <span>{com.composerMediaBtn}</span>
           </button>
 
-          {cat === "hardware" && (
+          {(cat === "hardware" || postFormat === "build" || postFormat === "review") && (
             <button
               type="button"
               onClick={() => setAttachedSpecs((v) => !v)}
@@ -713,6 +942,18 @@ const PostCard = memo(function PostCard({
   const mediaUrls = Array.isArray(post.mediaUrls) ? post.mediaUrls : [];
   const isVideoPost =
     post.mediaType === "video" || mediaUrls.some((url) => /\.(mp4|webm)(\?|$)/i.test(url));
+  const postFormat = resolveCommunityPostFormat(post);
+  const formatMeta = COMMUNITY_POST_FORMAT_META[postFormat] || COMMUNITY_POST_FORMAT_META.discussion;
+  const FormatIcon = FORMAT_ICONS[postFormat] || MessageSquare;
+  const canLoadInToolkit = Array.isArray(post.specs) && hasLoadableToolkitSpecs(post.specs);
+  const toolkitHref = canLoadInToolkit
+    ? buildToolkitUrlFromPost({
+        id: post.id,
+        title: post.title,
+        specs: post.specs,
+        cost: post.cost ?? null,
+      })
+    : null;
   const extraTags = (post.tags || []).filter((tag) => !post.body.includes(tag));
   const { isTruncatable, preview: truncatedBody } = useMemo(
     () => getTruncatedPostBody(post.body),
@@ -846,6 +1087,11 @@ const PostCard = memo(function PostCard({
   return (
     <article
       onClick={handleCardClick}
+      style={
+        author.accentColor && !isOfficialAnnouncement
+          ? { borderTopWidth: "3px", borderTopColor: author.accentColor }
+          : undefined
+      }
       className={`vt-card-lift box-border w-full max-w-full min-w-0 cursor-pointer overflow-hidden rounded-2xl border bg-surface p-4 shadow-sm transition-colors hover:border-strong sm:p-6 ${
         isOfficialAnnouncement
           ? "border-accent-primary/40 border-l-4 border-l-accent-primary"
@@ -876,10 +1122,16 @@ const PostCard = memo(function PostCard({
             <p className="mt-0.5 text-xs text-secondary">{timeAgo(post.createdAt)}</p>
           </div>
         </div>
-        <span className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:text-xs ${cat.cls || "border-default bg-subtle text-primary"}`}>
-          <CatIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{com.categories[post.cat] || cat.label}</span>
-        </span>
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:shrink-0">
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${formatMeta.badgeClass}`}>
+            <FormatIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{isEnglish ? formatMeta.en : formatMeta.id}</span>
+          </span>
+          <span className={`inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:px-3 sm:text-xs ${cat.cls || "border-default bg-subtle text-primary"}`}>
+            <CatIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{com.categories[post.cat] || cat.label}</span>
+          </span>
+        </div>
       </header>
 
       <h3 className="tracking-tight mt-3 break-words font-sans text-base font-bold leading-snug text-primary sm:mt-4 sm:text-lg">
@@ -1009,14 +1261,34 @@ const PostCard = memo(function PostCard({
       )}
 
       {post.specs && (
-        <div className="mt-3 min-w-0 rounded-lg border border-default bg-canvas">
+        <div className="mt-3 min-w-0 overflow-hidden rounded-lg border border-default bg-canvas">
           <p className="flex items-center gap-1.5 border-b border-default px-3 py-2 text-xs text-secondary"><Cpu className="h-3.5 w-3.5 shrink-0 text-accent-primary" /> {com.specsHeader}</p>
           <dl className="grid gap-x-6 px-3 py-2 text-sm sm:grid-cols-2">
             {post.specs.map(([k, v]) => (
               <div key={k} className="flex min-w-0 justify-between gap-3 py-1"><dt className="min-w-0 break-words text-secondary">{k}</dt><dd className="min-w-0 break-words text-right text-primary">{v}</dd></div>
             ))}
           </dl>
-          {post.cost && <p className="flex justify-between gap-2 border-t border-default px-3 py-2 text-sm"><span className="text-secondary">{com.specsTotalLabel}</span><span className="font-mono font-semibold tabular-nums text-status-live">{idr(post.cost)}</span></p>}
+          {(post.cost || toolkitHref) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-default px-3 py-2 text-sm">
+              {post.cost ? (
+                <p className="flex items-center gap-2">
+                  <span className="text-secondary">{com.specsTotalLabel}</span>
+                  <span className="font-mono font-semibold tabular-nums text-status-live">{idr(post.cost)}</span>
+                </p>
+              ) : (
+                <span />
+              )}
+              {toolkitHref && (
+                <Link
+                  href={toolkitHref}
+                  className={`vt-btn-tactile inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-subtle px-2.5 py-1 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 ${focusRing}`}
+                >
+                  <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isEnglish ? "Load in Toolkit" : "Uji di Toolkit"}</span>
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1499,11 +1771,13 @@ const FEED_PAGE_SIZE = 6;
 const SUPABASE_FETCH_STEP = 24;
 
 export default function CommunityHub() {
-  const { t } = useLanguage();
+  const { t, isEnglish } = useLanguage();
   const com = t.routes.community;
   const [posts, setPosts] = useState([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(true);
   const [isSampleFallback, setIsSampleFallback] = useState(false);
+  const [formatFilter, setFormatFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("latest");
   const [category, setCategory] = useState("all");
   const [searchMode, setSearchMode] = useState("posts");
   const [authorFilter, setAuthorFilter] = useState(null);
@@ -1548,7 +1822,25 @@ export default function CommunityHub() {
 
   useEffect(() => {
     setVisibleLimit(FEED_PAGE_SIZE);
-  }, [category, debouncedQuery, authorFilter]);
+  }, [category, formatFilter, sortBy, debouncedQuery, authorFilter]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get("q");
+    const formatParam = params.get("format");
+    const catParam = params.get("cat");
+    if (qParam && qParam.trim()) {
+      setSearchMode("posts");
+      setQuery(qParam.trim());
+    }
+    if (formatParam && FORMAT_ORDER.includes(formatParam)) {
+      setFormatFilter(formatParam);
+    }
+    if (catParam && CAT_ORDER.includes(catParam)) {
+      setCategory(catParam);
+    }
+  }, []);
 
   // Pencarian pengguna dari tabel profiles di Supabase dengan debounce 300ms
   useEffect(() => {
@@ -1918,6 +2210,18 @@ export default function CommunityHub() {
     [posts],
   );
 
+  const formatCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        FORMAT_ORDER.map((key) => {
+          if (key === "all") return [key, posts.length];
+          if (key === "saved") return [key, posts.filter((p) => bookmarkedIds.has(p.id)).length];
+          return [key, posts.filter((p) => resolveCommunityPostFormat(p) === key).length];
+        }),
+      ),
+    [posts, bookmarkedIds],
+  );
+
   const postCountByAuthor = useMemo(() => {
     const countsMap = new Map();
     for (const p of posts) {
@@ -1935,6 +2239,11 @@ export default function CommunityHub() {
   const visible = useMemo(() => {
     const q = searchMode === "posts" ? debouncedQuery.trim().toLowerCase().replace(/^#/, "") : "";
     return posts
+      .filter((p) => {
+        if (formatFilter === "all") return true;
+        if (formatFilter === "saved") return bookmarkedIds.has(p.id);
+        return resolveCommunityPostFormat(p) === formatFilter;
+      })
       .filter((p) => category === "all" || p.cat === category)
       .filter((p) => {
         if (!authorFilter) return true;
@@ -1956,8 +2265,16 @@ export default function CommunityHub() {
         const hay = `${p.title} ${p.body} ${(p.tags ?? []).join(" ")} ${resolve(p.by).name} ${(CATEGORIES[p.cat] || CATEGORIES.guide).label} ${(p.specs ?? []).flat().join(" ")}`.toLowerCase();
         return hay.includes(q);
       })
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [posts, category, debouncedQuery, resolve, searchMode, authorFilter]);
+      .sort((a, b) => {
+        if (sortBy === "top") {
+          return (b.likes - a.likes) || (b.createdAt - a.createdAt);
+        }
+        if (sortBy === "discussed") {
+          return ((b.comments?.length ?? 0) - (a.comments?.length ?? 0)) || (b.createdAt - a.createdAt);
+        }
+        return b.createdAt - a.createdAt;
+      });
+  }, [posts, category, formatFilter, sortBy, bookmarkedIds, debouncedQuery, resolve, searchMode, authorFilter]);
 
   const paginatedPosts = useMemo(
     () => visible.slice(0, visibleLimit),
@@ -2136,7 +2453,7 @@ export default function CommunityHub() {
     }
   }, [currentUser?.id, loadProfiles, patch]);
 
-  const publish = async ({ title, body, cat, tags = [], attachedSpecs, mediaFiles = [], onStageChange }) => {
+  const publish = async ({ title, body, cat, tags = [], attachedSpecs, hardwareSpecs = null, mediaFiles = [], onStageChange }) => {
     setPublishError("");
     const cleanTitle = sanitizeSingleLineText(title, 200);
     const cleanBody = sanitizeUserText(body, 4000);
@@ -2179,25 +2496,44 @@ export default function CommunityHub() {
       onStageChange?.("saving");
       const dbCat = databaseCategory[cat] || "general";
       const cleanTags = tags.map((t) => t.replace(/^#/, ""));
+      const cleanSpecs =
+        hardwareSpecs && typeof hardwareSpecs === "object" && Object.keys(hardwareSpecs).length > 0
+          ? hardwareSpecs
+          : null;
       let savedRow = null;
       const { data: rpcData, error: rpcError } = await client.rpc("publish_community_post", {
         p_title: cleanTitle,
         p_content: cleanBody,
         p_category: dbCat,
-        p_record_shared_build: cat === "hardware",
+        p_record_shared_build: cat === "hardware" || Boolean(cleanSpecs),
         p_media_urls: mediaUrls,
         p_media_type: mediaType,
       });
 
       if (!rpcError && rpcData) {
         savedRow = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-        if (savedRow?.id && cleanTags.length > 0) {
-          void client
+        if (savedRow?.id && (cleanTags.length > 0 || cleanSpecs)) {
+          const updatePayload = {
+            ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
+            ...(cleanSpecs ? { hardware_specs: cleanSpecs } : {}),
+          };
+          const { error: patchError } = await client
             .from("community_posts")
-            .update({ tags: cleanTags })
+            .update(updatePayload)
             .eq("id", savedRow.id)
             .eq("user_id", activeUser.id);
-          savedRow = { ...savedRow, tags: cleanTags };
+          if (patchError && isMissingProfileColumn(patchError) && cleanTags.length > 0) {
+            await client
+              .from("community_posts")
+              .update({ tags: cleanTags })
+              .eq("id", savedRow.id)
+              .eq("user_id", activeUser.id);
+          }
+          savedRow = {
+            ...savedRow,
+            ...(cleanTags.length > 0 ? { tags: cleanTags } : {}),
+            ...(cleanSpecs ? { hardware_specs: cleanSpecs } : {}),
+          };
         }
       } else if (rpcError && rpcError.code !== "PGRST202" && rpcError.code !== "42883") {
         throw new Error(rpcError.message);
@@ -2208,13 +2544,14 @@ export default function CommunityHub() {
           content: cleanBody,
           category: dbCat,
           tags: cleanTags,
+          ...(cleanSpecs ? { hardware_specs: cleanSpecs } : {}),
           media_urls: mediaUrls,
           media_type: mediaType,
-        }).select("id, user_id, title, content, category, tags, is_lfg, lfg_details, media_urls, media_type, likes_count, created_at").single();
+        }).select("id, user_id, title, content, category, tags, is_lfg, lfg_details, media_urls, media_type, hardware_specs, likes_count, created_at").single();
         if (error) throw new Error(error.message);
         savedRow = data;
 
-        if (cat === "hardware") {
+        if (cat === "hardware" || cleanSpecs) {
           const { error: buildError } = await client.from("shared_builds").insert({ user_id: activeUser.id, title: cleanTitle });
           if (buildError) setPublishError(`Postingan terbit, tetapi ringkasan build gagal disimpan: ${buildError.message}`);
         }
@@ -2222,11 +2559,12 @@ export default function CommunityHub() {
 
       const post = mapDatabasePost(savedRow);
       void loadProfiles(client, [activeUser.id]);
-      if (attachedSpecs && cat === "hardware") {
+      if (attachedSpecs && !post.specs && cat === "hardware") {
         post.specs = ATTACH_SPECS;
       }
       setIsSampleFallback(false);
       setPosts((list) => [post, ...list.filter((existing) => isUuid(existing.id) && existing.id !== post.id)]);
+      setFormatFilter("all");
       setCategory("all");
       setQuery("");
       return true;
@@ -2239,13 +2577,16 @@ export default function CommunityHub() {
   const searchTag = useCallback((tag) => {
     setSearchMode("posts");
     setAuthorFilter(null);
+    setFormatFilter("all");
     setCategory("all");
     setQuery(tag);
   }, []);
   const clearFilters = useCallback(() => {
     setSearchMode("posts");
     setAuthorFilter(null);
+    setFormatFilter("all");
     setCategory("all");
+    setSortBy("latest");
     setQuery("");
   }, []);
   const handleViewMemberPosts = useCallback((member) => {
@@ -2464,19 +2805,97 @@ export default function CommunityHub() {
               </div>
             )}
 
-            <div className="w-full max-w-full min-w-0 overflow-hidden">
-              <div role="group" aria-label="Filter postingan berdasarkan kategori" className="no-scrollbar flex w-full max-w-full flex-nowrap gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
-                {CAT_ORDER.map((k) => {
-                  const Icon = CATEGORIES[k].icon;
-                  const active = category === k;
-                  return (
-                    <button key={k} type="button" aria-pressed={active} onClick={() => setCategory(k)} className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors sm:min-h-10 sm:gap-2 sm:px-3.5 sm:text-sm ${focusRing} ${active ? "border-accent-primary/30 bg-accent-subtle font-medium text-accent-hover" : "border-default bg-surface text-secondary hover:bg-subtle hover:text-primary"}`}>
-                      <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                      <span>{com.categories[k] || CATEGORIES[k].label}</span>
-                      <span className="font-mono text-xs tabular-nums text-secondary">{counts[k]}</span>
-                    </button>
-                  );
-                })}
+            {/* Primary Quick Format Filter + Sort Bar */}
+            <div className="w-full max-w-full min-w-0 space-y-2.5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  role="group"
+                  aria-label={isEnglish ? "Quick filter by post type" : "Filter cepat berdasarkan format postingan"}
+                  className="no-scrollbar flex w-full max-w-full flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
+                >
+                  {FORMAT_ORDER.map((fmt) => {
+                    const Icon = FORMAT_ICONS[fmt] || MessageSquare;
+                    const active = formatFilter === fmt;
+                    const label =
+                      fmt === "all"
+                        ? isEnglish
+                          ? "All Types"
+                          : "Semua Format"
+                        : fmt === "saved"
+                          ? isEnglish
+                            ? "Saved"
+                            : "Tersimpan"
+                          : isEnglish
+                            ? COMMUNITY_POST_FORMAT_META[fmt].en
+                            : COMMUNITY_POST_FORMAT_META[fmt].id;
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setFormatFilter(fmt)}
+                        className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${focusRing} ${
+                          active
+                            ? "border-accent-primary bg-accent-cta text-white shadow-sm"
+                            : "border-default bg-surface text-primary hover:border-accent-primary/40 hover:bg-subtle"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{label}</span>
+                        <span className={`font-mono text-[11px] tabular-nums ${active ? "text-white/90" : "text-secondary"}`}>
+                          {formatCounts[fmt] ?? 0}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label={isEnglish ? "Sort discussions" : "Urutkan postingan"}
+                  className="inline-flex w-full shrink-0 rounded-xl border border-default bg-surface p-1 sm:w-auto"
+                >
+                  {[
+                    { id: "latest", icon: Clock, idLabel: "Terbaru", enLabel: "Latest" },
+                    { id: "top", icon: Flame, idLabel: "Populer", enLabel: "Top" },
+                    { id: "discussed", icon: MessageSquare, idLabel: "Ramai", enLabel: "Discussed" },
+                  ].map((option) => {
+                    const SortIcon = option.icon;
+                    const active = sortBy === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSortBy(option.id)}
+                        className={`vt-motion-press inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors sm:flex-initial ${focusRing} ${
+                          active
+                            ? "bg-accent-subtle text-accent-cta"
+                            : "text-secondary hover:text-primary"
+                        }`}
+                      >
+                        <SortIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{isEnglish ? option.enLabel : option.idLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="w-full max-w-full min-w-0 overflow-hidden">
+                <div role="group" aria-label="Filter postingan berdasarkan kategori" className="no-scrollbar flex w-full max-w-full flex-nowrap gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
+                  {CAT_ORDER.map((k) => {
+                    const Icon = CATEGORIES[k].icon;
+                    const active = category === k;
+                    return (
+                      <button key={k} type="button" aria-pressed={active} onClick={() => setCategory(k)} className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors sm:min-h-10 sm:gap-2 sm:px-3.5 sm:text-sm ${focusRing} ${active ? "border-accent-primary/30 bg-accent-subtle font-medium text-accent-hover" : "border-default bg-surface text-secondary hover:bg-subtle hover:text-primary"}`}>
+                        <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                        <span>{com.categories[k] || CATEGORIES[k].label}</span>
+                        <span className="font-mono text-xs tabular-nums text-secondary">{counts[k]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

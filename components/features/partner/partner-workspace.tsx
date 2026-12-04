@@ -345,9 +345,9 @@ export function PartnerWorkspace({
       {audit.warning && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-950"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/15 px-4 py-3 text-xs font-medium text-amber-900 dark:text-amber-200"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
           <span>{audit.warning}</span>
         </div>
       )}
@@ -571,13 +571,13 @@ export function PartnerWorkspace({
             </div>
 
             {formError && (
-              <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+              <p role="alert" className="rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-200">
                 {formError}
               </p>
             )}
 
             {formNotice && !formError && (
-              <div role="status" className="space-y-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-xs font-medium text-emerald-900">
+              <div role="status" className="space-y-2 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-3 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200">
                 <p>{formNotice}</p>
                 <Link
                   href={publishedSlug ? `/market/${encodeURIComponent(publishedSlug)}` : '/market'}
@@ -692,7 +692,7 @@ export function PartnerWorkspace({
                             aria-label={
                               isEnglish ? `Remove ${item.title}` : `Hapus ${item.title}`
                             }
-                            className={`inline-flex min-h-11 items-center gap-1 rounded-lg border border-red-200 bg-surface px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 ${focusRing}`}
+                            className={`inline-flex min-h-11 items-center gap-1 rounded-lg border border-rose-500/35 bg-surface px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300 ${focusRing}`}
                           >
                             {deletingId === item.id ? (
                               <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

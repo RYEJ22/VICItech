@@ -12,7 +12,21 @@ export type CommunityCategoryId =
   | 'meme'
   | 'news';
 
+export type CommunityPostFormatId = 'build' | 'help' | 'review' | 'discussion';
+
 export type CommunityRoleId = 'tech' | 'lab' | 'fan' | 'buyer' | 'team';
+
+export interface CommunityRelatedMarketItem {
+  readonly id: string;
+  readonly title: string;
+  readonly category: string;
+  readonly price: number;
+  readonly stockStatus: string;
+  readonly href: string;
+  readonly imageUrl: string | null;
+  readonly matchedLabel: string | null;
+  readonly partnerName: string | null;
+}
 
 export interface CommunityAuthorSnapshot {
   readonly userId: string;
@@ -81,6 +95,48 @@ export const COMMUNITY_BOOKMARKS_UPDATED_EVENT = 'vicitech:community-bookmarks-u
 export const COMMUNITY_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export const COMMUNITY_POST_FORMAT_META: Readonly<
+  Record<
+    CommunityPostFormatId,
+    {
+      readonly id: string;
+      readonly en: string;
+      readonly defaultCategory: CommunityCategoryId;
+      readonly suggestedTags: readonly string[];
+      readonly badgeClass: string;
+    }
+  >
+> = {
+  build: {
+    id: 'Build & Rig',
+    en: 'Build & Rig',
+    defaultCategory: 'hardware',
+    suggestedTags: ['#BuildRig', '#RTX4060', '#Ryzen5', '#CableManagement'],
+    badgeClass: 'border-accent-primary/35 bg-accent-subtle text-accent-cta',
+  },
+  help: {
+    id: 'Help / Fix',
+    en: 'Help / Fix',
+    defaultCategory: 'qa',
+    suggestedTags: ['#HelpFix', '#PSU', '#Thermal', '#NoDisplay'],
+    badgeClass: 'border-sky-500/30 bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  },
+  review: {
+    id: 'Review',
+    en: 'Review',
+    defaultCategory: 'guide',
+    suggestedTags: ['#Review', '#LaptopQC', '#Benchmark', '#ValueForMoney'],
+    badgeClass: 'border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+  discussion: {
+    id: 'Diskusi',
+    en: 'Discussion',
+    defaultCategory: 'guide',
+    suggestedTags: ['#DiskusiTech', '#TipsRakit', '#Upgrade', '#Setup'],
+    badgeClass: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  },
+};
+
 export const COMMUNITY_CATEGORY_LABELS: Readonly<
   Record<CommunityCategoryId, { readonly id: string; readonly en: string; readonly badgeClass: string }>
 > = {
@@ -92,7 +148,7 @@ export const COMMUNITY_CATEGORY_LABELS: Readonly<
   gaming: {
     id: 'Gaming & Mabar',
     en: 'Gaming & LFG',
-    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700',
+    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   },
   dev: {
     id: 'Dev & Coding',
@@ -107,17 +163,17 @@ export const COMMUNITY_CATEGORY_LABELS: Readonly<
   qa: {
     id: 'Tanya Jawab Teknis',
     en: 'Tech Q&A',
-    badgeClass: 'border-sky-600/25 bg-sky-500/15 text-sky-700',
+    badgeClass: 'border-sky-600/25 bg-sky-500/15 text-sky-700 dark:text-sky-300',
   },
   guide: {
     id: 'Panduan & Diskusi',
     en: 'Guides & Discussion',
-    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700',
+    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   },
   meme: {
     id: 'Meme Tech',
     en: 'Tech Memes',
-    badgeClass: 'border-amber-600/25 bg-amber-500/15 text-amber-800',
+    badgeClass: 'border-amber-600/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   news: {
     id: 'Pengumuman Resmi',
@@ -135,7 +191,7 @@ export const COMMUNITY_ROLE_META: Readonly<
   tech: {
     id: 'Teknisi Tersertifikasi',
     en: 'Certified Technician',
-    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700',
+    badgeClass: 'border-emerald-600/25 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
     verified: true,
   },
   lab: {
@@ -151,7 +207,7 @@ export const COMMUNITY_ROLE_META: Readonly<
   buyer: {
     id: 'Tim Pengadaan IT',
     en: 'IT Procurement',
-    badgeClass: 'border-amber-600/25 bg-amber-500/15 text-amber-800',
+    badgeClass: 'border-amber-600/25 bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   team: {
     id: 'Tim ViciTech',
@@ -286,6 +342,44 @@ export function getSampleCommunityPostBundle(id: string): SampleCommunityPostBun
         },
       ],
     },
+    p4: {
+      post: {
+        id: 'p4',
+        byUserId: 'dewi',
+        cat: 'guide',
+        title: 'Review 6 bulan Lenovo ThinkPad T14 Gen 4 Recertified A+ untuk coding & kuliah',
+        body: 'Setelah 6 bulan pemakaian harian Docker, VS Code, dan Figma, suhu idle stabil di 44 °C dan keyboard tetap nyaman dipakai maraton. Lolos Smart Bench IoT QC tanpa thermal throttling. #Review #ThinkPadGradeA #LaptopQC',
+        tags: ['#Review', '#ThinkPadGradeA', '#LaptopQC'],
+        isLfg: false,
+        lfgDetails: null,
+        mediaUrls: [],
+        mediaType: null,
+        specs: [
+          ['Device', 'Lenovo ThinkPad T14 Gen 4'],
+          ['RAM', '16 GB DDR5-5600'],
+          ['Storage', '512 GB NVMe SSD'],
+          ['Rating', '4.8 / 5'],
+        ],
+        cost: 9_800_000,
+        youtubeUrl: null,
+        audioUrl: null,
+        audioTitle: null,
+        likes: 67,
+        createdAt: now - 480 * 60_000,
+        isSample: true,
+      },
+      author: makeSeedAuthor('dewi'),
+      comments: [
+        {
+          id: 'p4-c1',
+          byUserId: 'fajar',
+          text: 'Baterainya rata-rata tahan berapa jam untuk compile proyek Node.js?',
+          gifUrl: null,
+          createdAt: now - 410 * 60_000,
+          author: makeSeedAuthor('fajar'),
+        },
+      ],
+    },
     p6: {
       post: {
         id: 'p6',
@@ -366,6 +460,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function normalizeCommunityCategory(raw: unknown): CommunityCategoryId {
   if (typeof raw !== 'string') return 'guide';
   return FEED_CATEGORY_MAP[raw.trim().toLowerCase()] ?? 'guide';
+}
+
+export function resolveCommunityPostFormat(post: {
+  readonly cat?: string | undefined;
+  readonly tags?: readonly string[] | undefined;
+  readonly title?: string | undefined;
+  readonly body?: string | undefined;
+  readonly specs?: readonly (readonly [string, string])[] | undefined;
+}): CommunityPostFormatId {
+  const tagText = (post.tags ?? []).map((t) => String(t).toLowerCase()).join(' ');
+  const titleText = String(post.title ?? '').toLowerCase();
+  const bodyText = String(post.body ?? '').toLowerCase();
+  const combinedTags = `${tagText} ${bodyText}`;
+
+  if (
+    /#(review|ulasan|benchmark)\b/.test(combinedTags) ||
+    /^(review|ulasan)\b/.test(titleText)
+  ) {
+    return 'review';
+  }
+  if (
+    post.cat === 'qa' ||
+    /#(helpfix|troubleshooting|tanya)\b/.test(combinedTags)
+  ) {
+    return 'help';
+  }
+  if (
+    post.cat === 'hardware' ||
+    (Array.isArray(post.specs) && post.specs.length > 0) ||
+    /#(buildrig|vicitechbuild|budgetbuild|build)\b/.test(combinedTags)
+  ) {
+    return 'build';
+  }
+  return 'discussion';
 }
 
 export function resolveCommunityPostHref(postId: string): string {

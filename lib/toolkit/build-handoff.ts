@@ -188,6 +188,7 @@ export function buildToolkitUrlFromPost(post: {
 
 export function buildBottleneckUrlFromSpecs(
   specs: readonly (readonly [string, string])[],
+  meta?: { readonly fromPost?: string; readonly title?: string },
 ): string | null {
   const hints = parseSpecsToBuildHints(specs);
   if (!hints.cpu || !hints.gpu) return null;
@@ -197,6 +198,8 @@ export function buildBottleneckUrlFromSpecs(
   if (hints.ram) params.set('ram', hints.ram.slice(0, 80));
   if (hints.mobo) params.set('mobo', hints.mobo.slice(0, 80));
   if (hints.psu) params.set('psu', hints.psu.slice(0, 80));
+  if (meta?.fromPost?.trim()) params.set('fromPost', meta.fromPost.trim());
+  if (meta?.title?.trim()) params.set('title', meta.title.trim().slice(0, 120));
   return `/bottleneck?${params.toString()}`;
 }
 

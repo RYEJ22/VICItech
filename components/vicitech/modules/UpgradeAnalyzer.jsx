@@ -571,7 +571,15 @@ function UpgradeCommunityActions({
   );
 }
 
+const UPGRADE_WORKLOAD_TARGETS = [
+  { id: "daily", idLabel: "Harian & Kerja", enLabel: "Daily & Multitasking", minRamGb: 16 },
+  { id: "gaming", idLabel: "Gaming 1080p/1440p", enLabel: "Gaming 1080p/1440p", minRamGb: 16 },
+  { id: "creator", idLabel: "Kreator / Render", enLabel: "Creator / Rendering", minRamGb: 32 },
+];
+
 function Planner({ d, grade, onNavigate }) {
+  const { isEnglish } = useLanguage();
+  const [targetWorkload, setTargetWorkload] = useState("daily");
   const [ramPick, setRamPick] = useState("keep");
   const [storePick, setStorePick] = useState("keep");
   const ropts = useMemo(() => ramOptions(d), [d]);
@@ -585,6 +593,10 @@ function Planner({ d, grade, onNavigate }) {
   const storageAfter = opt.id === "keep" ? storageNow : opt.replace ? storageNow - d.drives[0] + opt.gb : storageNow + opt.gb;
   const cost = (ramPlan?.cost ?? 0) + (opt.cost ?? 0);
   const perfGain = useMemo(() => estimatePresetPerformanceGain(d, ramPlan, opt), [d, ramPlan, opt]);
+  const plannedRamGb = ramPlan ? ramPlan.total : installed;
+  const activeWorkloadMeta =
+    UPGRADE_WORKLOAD_TARGETS.find((item) => item.id === targetWorkload) || UPGRADE_WORKLOAD_TARGETS[0];
+  const ramTargetMet = plannedRamGb >= activeWorkloadMeta.minRamGb;
 
   const hints = [];
   if (ramPlan) {
@@ -620,8 +632,52 @@ function Planner({ d, grade, onNavigate }) {
     <section className={card} aria-labelledby="plan-title">
       <h2 id="plan-title" className="tracking-tight flex items-center gap-2 font-sans text-lg font-bold text-primary">
         <Zap className="h-5 w-5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
-        <span>Perencana Upgrade</span>
+        <span>{isEnglish ? "Upgrade Planner" : "Perencana Upgrade"}</span>
       </h2>
+
+      {/* Target Skenario Penggunaan */}
+      <div className="mt-3">
+        <p className="mb-1.5 text-xs font-medium text-secondary">
+          {isEnglish ? "Target Workload Scenario" : "Target Skenario Penggunaan"}
+        </p>
+        <div
+          role="radiogroup"
+          aria-label={isEnglish ? "Target workload scenario" : "Pilih target skenario penggunaan"}
+          className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+        >
+          {UPGRADE_WORKLOAD_TARGETS.map((item) => {
+            const active = targetWorkload === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setTargetWorkload(item.id)}
+                className={`vt-motion-press min-h-11 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${focusRing} ${
+                  active
+                    ? "border-accent-primary bg-accent-subtle text-accent-cta shadow-sm"
+                    : "border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
+                }`}
+              >
+                {isEnglish ? item.enLabel : item.idLabel}
+              </button>
+            );
+          })}
+        </div>
+        <p
+          className={`mt-2 rounded-lg border px-3 py-2 font-mono text-[11px] tabular-nums ${
+            ramTargetMet
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+          }`}
+        >
+          {isEnglish
+            ? `${activeWorkloadMeta.enLabel}: target ≥ ${activeWorkloadMeta.minRamGb} GB RAM (planned: ${plannedRamGb} GB · storage ${fmtGB(storageAfter)}).`
+            : `${activeWorkloadMeta.idLabel}: target ≥ ${activeWorkloadMeta.minRamGb} GB RAM (rencana: ${plannedRamGb} GB · storage ${fmtGB(storageAfter)}).`}
+        </p>
+      </div>
+
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
           <label htmlFor="ram-plan" className="mb-1.5 flex items-center gap-2 text-sm font-medium text-primary">
@@ -696,9 +752,9 @@ function Planner({ d, grade, onNavigate }) {
             </p>
           </div>
           {perfGain.combinedBoostPct > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/20 bg-emerald-50 px-3 py-1 font-mono text-xs font-semibold text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
               <TrendingUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              <span>Estimasi +{perfGain.combinedBoostPct}% Performa</span>
+              <span>{isEnglish ? `Est. +${perfGain.combinedBoostPct}% Gain` : `Estimasi +${perfGain.combinedBoostPct}% Performa`}</span>
             </span>
           )}
         </div>
@@ -808,8 +864,10 @@ function Planner({ d, grade, onNavigate }) {
         />
       </div>
 
-      <p className="mt-3 text-xs text-secondary">
-        Harga merupakan estimasi referensi komponen baru. Biaya RAM hanya menghitung modul baru yang perlu dibeli.
+      <p className="mt-3 rounded-lg border border-default bg-canvas px-3 py-2 text-[11px] leading-relaxed text-secondary">
+        {isEnglish
+          ? "Simulation Disclaimer: Prices count only newly added modules using ViciTech reference pricing, and performance gains are indicative simulation ranges subject to thermal headroom and app workload."
+          : "Catatan Simulasi: Harga dihitung hanya dari modul baru yang perlu dibeli (acuan pasar ViciTech), dan lonjakan performa merupakan kisaran estimasi simulasi tergantung suhu serta beban aplikasi."}
       </p>
     </section>
   );
@@ -818,6 +876,7 @@ function Planner({ d, grade, onNavigate }) {
 /* ───────────────────────── Mode Input Manual ───────────────────────── */
 
 function ManualUpgradePanel({ initialModelName = "" }) {
+  const { isEnglish } = useLanguage();
   const [form, setForm] = useState({
     deviceType: "laptop",
     modelName: initialModelName,
@@ -1100,9 +1159,9 @@ function ManualUpgradePanel({ initialModelName = "" }) {
                   key={w.title}
                   className={`flex gap-2.5 rounded-lg border p-3 text-sm ${
                     w.tone === "critical"
-                      ? "border-red-200 bg-red-50/70"
+                      ? "border-rose-500/30 bg-rose-500/15"
                       : w.tone === "warn"
-                        ? "border-amber-200 bg-amber-50/60"
+                        ? "border-amber-500/30 bg-amber-500/15"
                         : "border-default bg-canvas"
                   }`}
                 >
@@ -1123,7 +1182,7 @@ function ManualUpgradePanel({ initialModelName = "" }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 flex items-center gap-2 text-sm text-emerald-800">
+            <p className="mt-3 flex items-center gap-2 text-sm text-status-live">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-status-live" strokeWidth={1.75} aria-hidden="true" />
               <span>Tidak ada peringatan bottleneck kritis untuk kombinasi perangkat dan kebutuhan Anda.</span>
             </p>
@@ -1175,6 +1234,12 @@ function ManualUpgradePanel({ initialModelName = "" }) {
                 : `${idr(analysis.costRange.minIdr)} - ${idr(analysis.costRange.maxIdr)}`
             }.`}
           />
+
+          <p className="mt-3 rounded-lg border border-default bg-canvas px-3 py-2 text-[11px] leading-relaxed text-secondary">
+            {isEnglish
+              ? "Simulation Disclaimer: Manual upgrade results use deterministic rule-based estimates; verify physical slot count or soldered RAM via official service manual before purchasing."
+              : "Catatan Simulasi: Hasil analisis manual bersifat estimasi berbasis aturan. Pastikan jumlah slot fisik & status RAM tersolder dari panduan servis resmi perangkat sebelum membeli komponen."}
+          </p>
         </section>
       </div>
     </div>

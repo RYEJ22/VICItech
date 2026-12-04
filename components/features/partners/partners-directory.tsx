@@ -4,6 +4,9 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
+  Bot,
+  Check,
+  Copy,
   Cpu,
   ExternalLink,
   MapPin,
@@ -12,6 +15,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Sliders,
   Store,
   Wrench,
   X,
@@ -21,11 +25,22 @@ import type { ReactElement } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ShareMenu } from '@/components/features/share/share-menu';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { openAiConsultation } from '@/lib/ai/open-ai-consultation';
 import {
   PARTNER_TYPE_LABELS,
   PARTNER_TYPES,
 } from '@/lib/admin/partners-validation';
 import type { PartnerRow, PartnerType } from '@/lib/admin/partners-validation';
+import {
+  SERVICE_GOAL_OPTIONS,
+  buildPartnerWhatsappPrefillUrl,
+  buildServiceConsultationBrief,
+  loadAvailableServicePresets,
+} from '@/lib/services/service-preset-brief';
+import type {
+  ServiceConsultationGoal,
+  ServicePresetOption,
+} from '@/lib/services/service-preset-brief';
 import styles from './partners-directory.module.css';
 
 interface PartnersDirectoryProps {
@@ -104,6 +119,42 @@ export function PartnersDirectory({
   const [query, setQuery] = useState<string>('');
   const debouncedQuery = useDebouncedValue(query, 250);
   const [activePartner, setActivePartner] = useState<PartnerRow | null>(null);
+  const [savedPresets, setSavedPresets] = useState<readonly ServicePresetOption[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('custom');
+  const [serviceGoal, setServiceGoal] = useState<ServiceConsultationGoal>('bench_qc');
+  const [drawerCopied, setDrawerCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadAvailableServicePresets().then((list) => {
+      if (!active) return;
+      setSavedPresets(list);
+      if (typeof window !== 'undefined') {
+        const urlPreset = new URLSearchParams(window.location.search).get('preset')?.trim();
+        if (urlPreset && list.some((p) => p.id === urlPreset)) {
+          setSelectedPresetId(urlPreset);
+          return;
+        }
+      }
+      if (list.length > 0 && list[0]) {
+        setSelectedPresetId(list[0].id);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!drawerCopied) return undefined;
+    const timer = window.setTimeout(() => setDrawerCopied(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [drawerCopied]);
+
+  const activePreset = useMemo(
+    () => savedPresets.find((item) => item.id === selectedPresetId) ?? null,
+    [savedPresets, selectedPresetId],
+  );
 
   const searchInputId = useId();
   const drawerTitleId = useId();
@@ -215,6 +266,28 @@ export function PartnersDirectory({
   const activeMapsUrl = activePartner ? getPartnerMapsUrl(activePartner) : null;
   const activeWhatsappUrl = activePartner ? getPartnerWhatsappUrl(activePartner) : null;
   const activeCoords = activePartner ? formatCoordinates(activePartner) : null;
+  const activePartnerBrief = activePartner
+    ? buildServiceConsultationBrief({
+        preset: activePreset,
+        goal: serviceGoal,
+        partnerName: activePartner.name,
+        isEnglish,
+      })
+    : '';
+  const prefilledWhatsappUrl = buildPartnerWhatsappPrefillUrl(
+    activeWhatsappUrl,
+    activePartnerBrief,
+  );
+
+  const handleCopyPartnerBrief = async (): Promise<void> => {
+    if (!activePartnerBrief) return;
+    try {
+      await navigator.clipboard.writeText(activePartnerBrief);
+      setDrawerCopied(true);
+    } catch {
+      setDrawerCopied(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -342,6 +415,57 @@ export function PartnersDirectory({
               <span>{isEnglish ? 'Partner Workspace · Add Product' : 'Portal Mitra · Tambah Produk'}</span>
             </Link>
           </div>
+
+          {savedPresets.length > 0 && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-accent-primary/25 bg-accent-subtle p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-2">
+                <Sliders className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-primary">
+                    {isEnglish
+                      ? 'Toolkit Preset Context Active (Pre-fills Partner WhatsApp / DM)'
+                      : 'Konteks Preset Toolkit Aktif (Isi Otomatis WhatsApp / DM Mitra)'}
+                  </p>
+                  <p className="truncate text-[11px] text-secondary">
+                    {activePreset
+                      ? `${activePreset.name}${activePreset.partsSummary ? ` · ${activePreset.partsSummary}` : ''}`
+                      : isEnglish
+                        ? 'Select a saved build to attach to service requests.'
+                        : 'Pilih rakitan tersimpan untuk dilampirkan ke booking servis.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                <select
+                  aria-label={isEnglish ? 'Select Toolkit preset' : 'Pilih preset Toolkit'}
+                  value={selectedPresetId}
+                  onChange={(event) => setSelectedPresetId(event.target.value)}
+                  className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs font-medium text-primary sm:w-56"
+                >
+                  {savedPresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name}
+                    </option>
+                  ))}
+                  <option value="custom">
+                    {isEnglish ? 'No preset (general inquiry)' : 'Tanpa preset (konsultasi umum)'}
+                  </option>
+                </select>
+                <select
+                  aria-label={isEnglish ? 'Select service goal' : 'Pilih kebutuhan layanan'}
+                  value={serviceGoal}
+                  onChange={(event) => setServiceGoal(event.target.value as ServiceConsultationGoal)}
+                  className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs font-medium text-primary sm:w-48"
+                >
+                  {SERVICE_GOAL_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {isEnglish ? opt.enLabel : opt.idLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           {/* City Filter Pills + Result Count */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -700,6 +824,20 @@ export function PartnersDirectory({
               </dl>
 
               <div className="space-y-2.5">
+                {activePreset && (
+                  <div className="rounded-xl border border-default bg-canvas p-3 text-xs">
+                    <p className="font-semibold text-primary">
+                      {isEnglish ? 'Attached Preset:' : 'Preset Terlampir:'}{' '}
+                      <span className="text-accent-cta">{activePreset.name}</span>
+                    </p>
+                    {activePreset.partsSummary && (
+                      <p className="mt-0.5 break-words text-[11px] text-secondary">
+                        {activePreset.partsSummary}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {activeMapsUrl && (
                   <a
                     href={activeMapsUrl}
@@ -712,17 +850,55 @@ export function PartnersDirectory({
                   </a>
                 )}
 
-                {activeWhatsappUrl && (
+                {(prefilledWhatsappUrl || activeWhatsappUrl) && (
                   <a
-                    href={activeWhatsappUrl}
+                    href={prefilledWhatsappUrl || activeWhatsappUrl || '#'}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-default bg-surface px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-subtle ${focusRing}`}
                   >
                     <MessageCircle className="h-4 w-4 text-status-live" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{isEnglish ? 'Chat via WhatsApp' : 'Chat via WhatsApp'}</span>
+                    <span>
+                      {activePreset
+                        ? isEnglish
+                          ? 'Send Specs via WhatsApp'
+                          : 'Kirim Spek via WhatsApp'
+                        : 'Chat via WhatsApp'}
+                    </span>
                   </a>
                 )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPartnerBrief()}
+                    className={`vt-motion-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                  >
+                    {drawerCopied ? (
+                      <Check className="h-3.5 w-3.5 text-status-live" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                    )}
+                    <span>
+                      {drawerCopied
+                        ? isEnglish
+                          ? 'Specs Copied'
+                          : 'Spek Tersalin'
+                        : isEnglish
+                          ? 'Copy Brief'
+                          : 'Salin Spek'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAiConsultation(activePartnerBrief)}
+                    className={`vt-motion-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                  >
+                    <Bot className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                    <span>{isEnglish ? 'Ask AI First' : 'Tanya AI Dulu'}</span>
+                  </button>
+                </div>
 
                 <Link
                   href="/messages"

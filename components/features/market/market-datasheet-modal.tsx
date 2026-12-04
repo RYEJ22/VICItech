@@ -3,8 +3,11 @@
 import Link from 'next/link';
 import {
   BadgeCheck,
+  Check,
   CheckCircle2,
+  Cpu,
   ExternalLink,
+  MessageSquare,
   ShieldCheck,
   ShoppingCart,
   Store,
@@ -23,6 +26,11 @@ import {
   resolveCameraProductionSubtype,
 } from '@/lib/market/camera-production';
 import {
+  extractCompatibilityNotes,
+  extractConciseQcHighlights,
+  type ProductPresetMatchResult,
+} from '@/lib/market/preset-compatibility';
+import {
   buildCheckoutPayloadFromProduct,
   formatIdr,
   getCategoryLabel,
@@ -39,11 +47,13 @@ import { extractPartnerAttribution } from '@/lib/partners/partner-commerce';
 
 interface MarketDatasheetModalProps {
   readonly product: ProductRow | null;
+  readonly presetMatch?: ProductPresetMatchResult | null;
   readonly onClose: () => void;
 }
 
 export function MarketDatasheetModal({
   product,
+  presetMatch = null,
   onClose,
 }: MarketDatasheetModalProps): ReactElement | null {
   const { t, language, isEnglish } = useLanguage();
@@ -170,7 +180,27 @@ export function MarketDatasheetModal({
             {getProductSummary(product)}
           </p>
 
-          {partnerAttribution.isPartnerListing && (
+          {presetMatch && (
+            <div
+              className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+                presetMatch.compatible
+                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+              }`}
+            >
+              <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {isEnglish ? presetMatch.badgeEn : presetMatch.badgeId}
+                </p>
+                <p className="mt-0.5 leading-relaxed opacity-90">
+                  {isEnglish ? presetMatch.reasonEn : presetMatch.reasonId}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {partnerAttribution.isPartnerListing ? (
             <div className="space-y-2 rounded-xl border border-accent-primary/30 bg-accent-subtle p-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-bold text-primary">
@@ -200,7 +230,62 @@ export function MarketDatasheetModal({
                 <p className="text-secondary">{partnerAttribution.partnerNotes}</p>
               )}
             </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-canvas px-3.5 py-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                <BadgeCheck className="h-4 w-4 text-accent-cta" aria-hidden="true" />
+                <span>ViciTech Official</span>
+              </span>
+              <span className="text-secondary">
+                {isEnglish ? 'Direct fulfillment & QC warranty' : 'Unit langsung & garansi IoT QC'}
+              </span>
+            </div>
           )}
+
+          {/* Concise Compatibility & QC Highlights */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <section
+              aria-labelledby="datasheet-compat-heading"
+              className="space-y-2 rounded-xl border border-default bg-canvas p-3"
+            >
+              <h3
+                id="datasheet-compat-heading"
+                className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-secondary"
+              >
+                <Cpu className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+                <span>{isEnglish ? 'Compatibility Notes' : 'Catatan Kompatibilitas'}</span>
+              </h3>
+              <dl className="space-y-1.5 text-xs">
+                {extractCompatibilityNotes(product, isEnglish).map((note) => (
+                  <div key={note.id} className="flex flex-col gap-0.5">
+                    <dt className="text-[11px] text-secondary">{note.label}</dt>
+                    <dd className="font-mono font-semibold text-primary">{note.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section
+              aria-labelledby="datasheet-qc-highlights-heading"
+              className="space-y-2 rounded-xl border border-default bg-canvas p-3"
+            >
+              <h3
+                id="datasheet-qc-highlights-heading"
+                className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-secondary"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-status-live" aria-hidden="true" />
+                <span>{isEnglish ? 'QC Highlights' : 'Ringkasan QC'}</span>
+              </h3>
+              <dl className="space-y-1.5 text-xs">
+                {extractConciseQcHighlights(product, isEnglish).map((item) => (
+                  <div key={item.id} className="flex flex-col gap-0.5">
+                    <dt className="text-[11px] text-secondary">{item.label}</dt>
+                    <dd className="font-mono font-semibold text-primary">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
 
           {/* Tailored QC Checkpoints */}
           {qcCheckpoints.length > 0 && (
@@ -274,26 +359,30 @@ export function MarketDatasheetModal({
         </div>
 
         {/* Modal Footer */}
-        <div
-          className={`grid shrink-0 grid-cols-1 gap-2 border-t border-default bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 ${
-            partnerAttribution.isLocalPartnerListing ? '' : 'sm:grid-cols-2'
-          }`}
-        >
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-default bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
           {!partnerAttribution.isLocalPartnerListing && (
             <Link
               href={href}
               onClick={onClose}
-              className="vt-motion-press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-4 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <ExternalLink className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{m.datasheetOpenDetail}</span>
             </Link>
           )}
+          <Link
+            href="/messages"
+            onClick={onClose}
+            className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+          >
+            <MessageSquare className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
+            <span>{isEnglish ? 'Ask Seller' : 'Tanya Penjual'}</span>
+          </Link>
           <button
             type="button"
             disabled={!stockMeta.isAvailable}
             onClick={handleAddToCart}
-            className="vt-motion-press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+            className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
           >
             {added ? (
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />

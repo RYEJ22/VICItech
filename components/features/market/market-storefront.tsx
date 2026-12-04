@@ -1,15 +1,20 @@
 'use client';
 
+import Link from 'next/link';
 import {
   AlertCircle,
   ArrowUpDown,
+  BadgeCheck,
   Camera,
+  Cpu,
   Layers,
   Package,
   RotateCcw,
   Search,
   ShoppingCart,
   Sliders,
+  Store,
+  X,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -38,13 +43,23 @@ import {
   SAMPLE_CAMERA_PRODUCTION_PRODUCTS,
   type CameraProductionSubtype,
 } from '@/lib/market/camera-production';
+import {
+  evaluateProductPresetCompatibility,
+  type MarketSellerFilter,
+  type ProductPresetMatchResult,
+} from '@/lib/market/preset-compatibility';
 import { getProductTrustBadge } from '@/lib/market/product-presenter';
 import {
   PARTNER_LISTINGS_STORAGE_KEY,
   PARTNER_LISTINGS_UPDATED_EVENT,
+  extractPartnerAttribution,
   loadStoredPartnerListings,
   partnerListingToProductRow,
 } from '@/lib/partners/partner-commerce';
+import {
+  loadAvailableServicePresets,
+  type ServicePresetOption,
+} from '@/lib/services/service-preset-brief';
 import { MarketDatasheetModal } from './market-datasheet-modal';
 import { MarketProductCard } from './market-product-card';
 
@@ -101,16 +116,49 @@ export function MarketStorefront({
   const [selectedCameraSubtype, setSelectedCameraSubtype] = useState<'all' | CameraProductionSubtype>('all');
   const [datasheetProduct, setDatasheetProduct] = useState<ProductRow | null>(null);
   const [stockFilter, setStockFilter] = useState<'all' | ProductStockStatus>('all');
+  const [sellerFilter, setSellerFilter] = useState<MarketSellerFilter>('all');
   const [iotQcOnly, setIotQcOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [query, setQuery] = useState('');
   const [partnerProducts, setPartnerProducts] = useState<readonly ProductRow[]>([]);
+  const [savedPresets, setSavedPresets] = useState<readonly ServicePresetOption[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState('');
   const debouncedQuery = useDebouncedValue(query, 250);
 
   const { totalCartItems, totalCartPrice, openCart, triggerCartCheckout } = useCheckout();
 
   const searchInputId = useId();
   const sortSelectId = useId();
+  const presetSelectId = useId();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get('q');
+    const sellerParam = params.get('seller');
+    const qcParam = params.get('qc');
+    if (qParam && qParam.trim()) {
+      setQuery(qParam.trim());
+    }
+    if (sellerParam === 'official' || sellerParam === 'partner') {
+      setSellerFilter(sellerParam);
+    }
+    if (qcParam === '1' || qcParam === 'true') {
+      setIotQcOnly(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadAvailableServicePresets().then((presets) => {
+      if (active) {
+        setSavedPresets(presets);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const syncPartnerListings = () => {
@@ -198,6 +246,46 @@ export function MarketStorefront({
     return counts;
   }, [catalogProducts]);
 
+  const sellerCounts = useMemo(() => {
+    let official = 0;
+    let partner = 0;
+    for (const item of catalogProducts) {
+      if (extractPartnerAttribution(item).isPartnerListing) {
+        partner += 1;
+      } else {
+        official += 1;
+      }
+    }
+    return {
+      all: catalogProducts.length,
+      official,
+      partner,
+    };
+  }, [catalogProducts]);
+
+  const activePreset = useMemo(
+    () => savedPresets.find((preset) => preset.id === selectedPresetId) ?? null,
+    [savedPresets, selectedPresetId],
+  );
+
+  const presetMatchMap = useMemo(() => {
+    const map = new Map<string, ProductPresetMatchResult>();
+    if (!activePreset) return map;
+    for (const item of catalogProducts) {
+      map.set(item.id, evaluateProductPresetCompatibility(item, activePreset));
+    }
+    return map;
+  }, [activePreset, catalogProducts]);
+
+  const presetMatchCount = useMemo(() => {
+    if (!activePreset) return 0;
+    let count = 0;
+    for (const match of presetMatchMap.values()) {
+      if (match.compatible) count += 1;
+    }
+    return count;
+  }, [activePreset, presetMatchMap]);
+
   const filteredProducts = useMemo(() => {
     const normalizedQuery = debouncedQuery.trim().toLowerCase();
 
@@ -218,6 +306,17 @@ export function MarketStorefront({
         if (product.category !== selectedCategory) return false;
       }
 
+      if (sellerFilter === 'official' && extractPartnerAttribution(product).isPartnerListing) {
+        return false;
+      }
+      if (sellerFilter === 'partner' && !extractPartnerAttribution(product).isPartnerListing) {
+        return false;
+      }
+
+      if (activePreset && !presetMatchMap.get(product.id)?.compatible) {
+        return false;
+      }
+
       if (stockFilter !== 'all' && product.stock_status !== stockFilter) return false;
       if (iotQcOnly && !getProductTrustBadge(product).hasVerifiedQc) return false;
       if (!normalizedQuery) return true;
@@ -230,11 +329,12 @@ export function MarketStorefront({
         product.metadata && typeof product.metadata === 'object' && !Array.isArray(product.metadata)
           ? Object.values(product.metadata).map(String).join(' ')
           : '';
+      const partnerMeta = extractPartnerAttribution(product);
       const subtype = resolveCameraProductionSubtype(product);
       const subtypeText = subtype
         ? `${getCameraSubtypeLabel(subtype, 'id')} ${getCameraSubtypeLabel(subtype, 'en')}`
         : '';
-      const haystack = `${product.title} ${product.description} ${PRODUCT_CATEGORY_LABELS[product.category]} ${isCamProd ? 'kamera produksi camera production' : ''} ${subtypeText} ${specsValues} ${metadataValues}`.toLowerCase();
+      const haystack = `${product.title} ${product.description} ${partnerMeta.partnerName} ${PRODUCT_CATEGORY_LABELS[product.category]} ${isCamProd ? 'kamera produksi camera production' : ''} ${subtypeText} ${specsValues} ${metadataValues}`.toLowerCase();
       return haystack.includes(normalizedQuery);
     });
 
@@ -243,16 +343,26 @@ export function MarketStorefront({
       sorted.sort((a, b) => Number(a.price) - Number(b.price));
     } else if (sortBy === 'price_desc') {
       sorted.sort((a, b) => Number(b.price) - Number(a.price));
+    } else if (activePreset) {
+      sorted.sort((a, b) => {
+        const aExact = presetMatchMap.get(a.id)?.confidence === 'exact' ? 1 : 0;
+        const bExact = presetMatchMap.get(b.id)?.confidence === 'exact' ? 1 : 0;
+        if (aExact !== bExact) return bExact - aExact;
+        return b.created_at.localeCompare(a.created_at);
+      });
     } else {
       sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
     return sorted;
   }, [
+    activePreset,
     catalogProducts,
     debouncedQuery,
     iotQcOnly,
+    presetMatchMap,
     selectedCameraSubtype,
     selectedCategory,
+    sellerFilter,
     sortBy,
     stockFilter,
   ]);
@@ -260,6 +370,8 @@ export function MarketStorefront({
   const hasActiveFilters =
     selectedCategory !== 'all' ||
     selectedCameraSubtype !== 'all' ||
+    sellerFilter !== 'all' ||
+    selectedPresetId !== '' ||
     stockFilter !== 'all' ||
     iotQcOnly ||
     debouncedQuery.trim().length > 0;
@@ -272,6 +384,8 @@ export function MarketStorefront({
   const resetFilters = () => {
     setSelectedCategory('all');
     setSelectedCameraSubtype('all');
+    setSellerFilter('all');
+    setSelectedPresetId('');
     setStockFilter('all');
     setIotQcOnly(false);
     setSortBy('newest');
@@ -290,20 +404,20 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={onOpenLibrary}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-default bg-subtle px-3 py-2 text-xs font-medium text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-11 sm:flex-initial sm:px-4 sm:text-sm"
+                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-default bg-subtle px-3 py-2 text-xs font-medium text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
               >
                 <Layers className="h-4 w-4 text-accent-hover" strokeWidth={1.75} aria-hidden="true" />
-                <span>Buka Library &amp; Spek</span>
+                <span>{isEnglish ? 'Hardware Library' : 'Buka Library & Spek'}</span>
               </button>
             )}
             {onOpenBuilder && (
               <button
                 type="button"
                 onClick={onOpenBuilder}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-accent-cta px-3 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-11 sm:flex-initial sm:px-4 sm:text-sm"
+                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-accent-cta px-3 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
               >
                 <Sliders className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Buka Preset Builder</span>
+                <span>{isEnglish ? 'Open Preset Builder' : 'Buka Preset Builder'}</span>
               </button>
             )}
           </div>
@@ -313,7 +427,7 @@ export function MarketStorefront({
       {totalCartItems > 0 && (
         <div
           role="region"
-          aria-label="Ringkasan keranjang Market"
+          aria-label={isEnglish ? 'Market cart summary' : 'Ringkasan keranjang Market'}
           className="vt-pop flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-primary/35 bg-accent-subtle px-3 py-2.5 shadow-sm sm:px-4 sm:py-3"
         >
           <div className="flex flex-wrap items-center gap-2.5 text-sm text-primary">
@@ -322,11 +436,12 @@ export function MarketStorefront({
             </span>
             <div>
               <p className="font-semibold">
-                Keranjang Belanja:{' '}
-                <AnimatedNumber value={totalCartItems} format="number" /> item
+                {isEnglish ? 'Shopping Cart: ' : 'Keranjang Belanja: '}
+                <AnimatedNumber value={totalCartItems} format="number" />{' '}
+                {isEnglish ? 'items' : 'item'}
               </p>
               <p className="text-xs text-secondary">
-                Subtotal estimasi:{' '}
+                {isEnglish ? 'Estimated subtotal: ' : 'Subtotal estimasi: '}
                 <AnimatedNumber
                   value={totalCartPrice}
                   format="currency"
@@ -342,7 +457,7 @@ export function MarketStorefront({
               onClick={openCart}
               className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-surface px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
             >
-              <span>Lihat Keranjang</span>
+              <span>{isEnglish ? 'View Cart' : 'Lihat Keranjang'}</span>
             </button>
             <button
               type="button"
@@ -350,7 +465,7 @@ export function MarketStorefront({
               className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-accent-foreground shadow-sm hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
             >
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Lanjut Checkout</span>
+              <span>{isEnglish ? 'Proceed to Checkout' : 'Lanjut Checkout'}</span>
             </button>
           </div>
         </div>
@@ -553,6 +668,128 @@ export function MarketStorefront({
           </div>
         </div>
 
+        {/* Seller Attribution & Toolkit Preset Compatibility Bar */}
+        <div className="flex flex-col gap-2 border-t border-default pt-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+          <div
+            role="group"
+            aria-label={isEnglish ? 'Filter by seller attribution' : 'Filter asal penjual'}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                {
+                  id: 'all',
+                  label: isEnglish ? 'All Sellers' : 'Semua Penjual',
+                  count: sellerCounts.all,
+                  icon: null,
+                },
+                {
+                  id: 'official',
+                  label: 'ViciTech Official',
+                  count: sellerCounts.official,
+                  icon: 'official',
+                },
+                {
+                  id: 'partner',
+                  label: isEnglish ? 'Partner Verified' : 'Mitra Verified',
+                  count: sellerCounts.partner,
+                  icon: 'partner',
+                },
+              ] as const
+            ).map((option) => {
+              const active = sellerFilter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSellerFilter(option.id)}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-9 ${
+                    active
+                      ? 'bg-accent-primary font-semibold text-white'
+                      : 'border border-default bg-subtle text-secondary hover:bg-canvas hover:text-primary'
+                  }`}
+                >
+                  {option.icon === 'official' && (
+                    <BadgeCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  {option.icon === 'partner' && (
+                    <Store className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>{option.label}</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-85">
+                    {option.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {savedPresets.length > 0 ? (
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial">
+                <label htmlFor={presetSelectId} className="sr-only">
+                  {isEnglish
+                    ? 'Match products with Toolkit preset'
+                    : 'Cocokkan produk dengan preset Toolkit'}
+                </label>
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-secondary">
+                  <Cpu className="h-3.5 w-3.5 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {isEnglish ? 'Preset Fit' : 'Cek Preset'}
+                  </span>
+                </span>
+                <select
+                  id={presetSelectId}
+                  value={selectedPresetId}
+                  onChange={(event) => setSelectedPresetId(event.target.value)}
+                  className="vt-form-control min-h-11 min-w-0 max-w-full flex-1 rounded-lg border border-default bg-subtle px-3 py-1.5 text-xs font-medium text-primary outline-none transition focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20 sm:min-h-9 sm:max-w-[260px]"
+                >
+                  <option value="">
+                    {isEnglish
+                      ? 'Match Toolkit Preset (Optional)'
+                      : 'Cocokkan Preset Toolkit (Opsional)'}
+                  </option>
+                  {savedPresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name}
+                    </option>
+                  ))}
+                </select>
+                {activePreset && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                      {presetMatchCount} {isEnglish ? 'match' : 'cocok'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPresetId('')}
+                      aria-label={
+                        isEnglish ? 'Clear Toolkit preset filter' : 'Hapus filter preset Toolkit'
+                      }
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-default bg-surface text-secondary hover:text-primary sm:min-h-9 sm:min-w-9"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Link
+                href="/builder"
+                className="vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-subtle px-3 py-1.5 text-xs font-medium text-secondary transition hover:border-accent-primary/50 hover:text-primary sm:min-h-9"
+              >
+                <Cpu className="h-3.5 w-3.5 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
+                <span>
+                  {isEnglish
+                    ? 'Save Toolkit preset to check part fit'
+                    : 'Simpan preset Toolkit untuk cek kecocokan'}
+                </span>
+              </Link>
+            )}
+          </div>
+        </div>
+
         {/* Camera & Production Sub-Category Bar */}
         {selectedCategory === CAMERA_PRODUCTION_CATEGORY_ID && (
           <div className="space-y-2 border-t border-default pt-2.5">
@@ -633,12 +870,12 @@ export function MarketStorefront({
             <Package className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <h2 className="tracking-tight mt-4 font-sans text-2xl font-bold text-primary">
-            Belum ada produk di etalase Market
+            {isEnglish ? 'No Market products available yet' : 'Belum ada produk di etalase Market'}
           </h2>
           <p className="mx-auto mt-2 max-w-[65ch] text-sm leading-relaxed text-secondary">
-            Admin dapat menambahkan produk baru atau paket preset melalui panel Admin Market
-            Products. Sementara itu, Anda dapat mengeksplorasi komponen di Hardware Library atau
-            merakit unit custom di Preset Builder.
+            {isEnglish
+              ? 'New curated builds and partner listings can be published from the Admin or Partner panels. Meanwhile, explore hardware specs or create your own preset in Toolkit.'
+              : 'Admin atau Mitra dapat menambahkan produk baru dan paket preset ke katalog Market. Sementara itu, jelajahi komponen di Hardware Library atau rakit unit di Preset Builder.'}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {onOpenLibrary && (
@@ -648,7 +885,7 @@ export function MarketStorefront({
                 className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-subtle px-5 py-2.5 text-sm font-medium text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <Layers className="h-4 w-4 text-accent-hover" strokeWidth={1.75} aria-hidden="true" />
-                <span>Buka Hardware Library</span>
+                <span>{isEnglish ? 'Open Hardware Library' : 'Buka Hardware Library'}</span>
               </button>
             )}
             {onOpenBuilder && (
@@ -658,7 +895,7 @@ export function MarketStorefront({
                 className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-accent-foreground hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <Sliders className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Buka Preset Builder</span>
+                <span>{isEnglish ? 'Open Preset Builder' : 'Buka Preset Builder'}</span>
               </button>
             )}
           </div>
@@ -672,13 +909,19 @@ export function MarketStorefront({
             <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
-            Produk tidak ditemukan
+            {isEnglish ? 'No matching products found' : 'Produk tidak ditemukan'}
           </h2>
           <p className="mx-auto mt-2 max-w-[58ch] text-sm leading-relaxed text-secondary">
             {debouncedQuery.trim()
-              ? `Tidak ada produk yang cocok dengan pencarian “${debouncedQuery.trim()}” pada filter aktif.`
-              : 'Belum ada unit pada kombinasi kategori dan status stok yang Anda pilih.'}{' '}
-            Atur ulang filter untuk kembali melihat seluruh etalase ViciTech Market.
+              ? isEnglish
+                ? `No products match "${debouncedQuery.trim()}" with the active filters.`
+                : `Tidak ada produk yang cocok dengan pencarian “${debouncedQuery.trim()}” pada filter aktif.`
+              : isEnglish
+                ? 'No units match the selected category, seller, QC, or Toolkit preset filter combination.'
+                : 'Belum ada unit pada kombinasi kategori, penjual, QC, atau preset Toolkit yang Anda pilih.'}{' '}
+            {isEnglish
+              ? 'Reset filters to view the full ViciTech Market catalog.'
+              : 'Atur ulang filter untuk kembali melihat seluruh etalase ViciTech Market.'}
           </p>
           {hasActiveFilters && (
             <button
@@ -687,7 +930,7 @@ export function MarketStorefront({
               className="vt-motion-press vt-btn-tactile mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>Reset Filter</span>
+              <span>{m.reset}</span>
             </button>
           )}
         </section>
@@ -698,6 +941,7 @@ export function MarketStorefront({
               key={product.id}
               product={product}
               isPriorityImage={index === 0}
+              presetMatch={activePreset ? (presetMatchMap.get(product.id) ?? null) : null}
               onOpenDatasheet={setDatasheetProduct}
             />
           ))}
@@ -706,6 +950,11 @@ export function MarketStorefront({
 
       <MarketDatasheetModal
         product={datasheetProduct}
+        presetMatch={
+          datasheetProduct && activePreset
+            ? (presetMatchMap.get(datasheetProduct.id) ?? null)
+            : null
+        }
         onClose={() => setDatasheetProduct(null)}
       />
     </div>

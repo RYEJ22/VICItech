@@ -5,6 +5,7 @@ export const BOTTLENECK_SCENARIOS = [
   '1440p_aaa',
   '4k_ultra',
   'rendering',
+  'daily_multitasking',
 ] as const;
 
 export type BottleneckScenarioId = (typeof BOTTLENECK_SCENARIOS)[number];
@@ -129,6 +130,15 @@ export interface ScenarioBenchmarkItem {
   readonly barPct: number;
 }
 
+export interface BottleneckAnalysisAssumptions {
+  readonly cpuMultiplier: number;
+  readonly gpuMultiplier: number;
+  readonly ramFactor: number;
+  readonly vramFactor: number;
+  readonly systemOverheadWatts: number;
+  readonly psuSafetyFactor: number;
+}
+
 export interface BottleneckAnalysisResult {
   readonly scenario: BottleneckScenarioMeta;
   readonly cpuEffectiveScore: number;
@@ -149,6 +159,7 @@ export interface BottleneckAnalysisResult {
   readonly compatibilityChecks: readonly CompatibilityCheckItem[];
   readonly upgradeSuggestions: readonly UpgradeSuggestion[];
   readonly totalSelectedPriceIdr: number;
+  readonly assumptions: BottleneckAnalysisAssumptions;
 }
 
 export const BOTTLENECK_SCENARIO_META: Readonly<Record<BottleneckScenarioId, BottleneckScenarioMeta>> = {
@@ -191,6 +202,16 @@ export const BOTTLENECK_SCENARIO_META: Readonly<Record<BottleneckScenarioId, Bot
     gpuMultiplier: 0.95,
     minIdealRamGb: 16,
     recommendedRamGb: 32,
+  },
+  daily_multitasking: {
+    id: 'daily_multitasking',
+    label: 'Harian & Multitasking',
+    shortLabel: 'Harian & Kerja',
+    description: 'Fokus responsivitas CPU & kapasitas RAM untuk browser multi-tab, Office, coding, dan video call.',
+    cpuMultiplier: 1.0,
+    gpuMultiplier: 0.9,
+    minIdealRamGb: 8,
+    recommendedRamGb: 16,
   },
 };
 
@@ -510,8 +531,10 @@ function buildCompatibilityChecks(
     });
 
     const isLowForScenario =
-      (meta.id !== '1080p_esports' && ram.capacityGb < 16) ||
-      (meta.id === 'rendering' && ram.capacityGb < 32);
+      meta.id === 'daily_multitasking'
+        ? ram.capacityGb < 8
+        : (meta.id !== '1080p_esports' && ram.capacityGb < 16) ||
+          (meta.id === 'rendering' && ram.capacityGb < 32);
     checks.push({
       id: 'ram_capacity',
       label: `Kapasitas RAM (${meta.shortLabel})`,
@@ -519,9 +542,11 @@ function buildCompatibilityChecks(
       detail:
         meta.id === 'rendering' && ram.capacityGb < 32
           ? `RAM ${ram.capacityGb} GB memadai untuk proyek ringan, namun Editing & Render 4K disarankan minimal 32 GB.`
-          : ram.capacityGb < 16 && meta.id !== '1080p_esports'
-            ? `Peringatan: ${ram.capacityGb} GB di bawah batas nyaman 16 GB untuk ${meta.shortLabel}, berisiko memicu stuttering.`
-            : `${ram.capacityGb} GB mencukupi standar beban kerja ${meta.shortLabel}.`,
+          : meta.id === 'daily_multitasking' && ram.capacityGb < 16
+            ? `${ram.capacityGb} GB cukup untuk Office & browsing ringan; 16 GB disarankan untuk tab berat & meeting.`
+            : ram.capacityGb < 16 && meta.id !== '1080p_esports'
+              ? `Peringatan: ${ram.capacityGb} GB di bawah batas nyaman 16 GB untuk ${meta.shortLabel}, berisiko memicu stuttering.`
+              : `${ram.capacityGb} GB mencukupi standar beban kerja ${meta.shortLabel}.`,
     });
   } else {
     checks.push({
@@ -704,6 +729,51 @@ function buildScenarioBenchmarks(
     ];
   }
 
+  if (input.scenario === 'daily_multitasking') {
+    const tierOf = (score: number): ScenarioBenchmarkItem['tierLabel'] =>
+      score >= 80 ? 'Sangat Lancar' : score >= 60 ? 'Lancar' : score >= 40 ? 'Cukup' : 'Terbatas';
+
+    const browserScore = Math.round(clamp(cpuEffectiveScore * 0.65 + (ramGb >= 16 ? 32 : ramGb >= 8 ? 20 : 8), 18, 100));
+    const codingScore = Math.round(clamp(input.cpu.multiCoreScore * 0.68 + (ramGb >= 32 ? 32 : ramGb >= 16 ? 24 : 10), 15, 100));
+    const meetingScore = Math.round(clamp(cpuEffectiveScore * 0.58 + gpuEffectiveScore * 0.25 + (ramGb >= 16 ? 18 : 10), 20, 100));
+    const photoScore = Math.round(clamp(cpuEffectiveScore * 0.5 + gpuEffectiveScore * 0.35 + (ramGb >= 16 ? 16 : 8), 18, 100));
+
+    return [
+      {
+        id: 'browser-tabs',
+        title: 'Browser 25+ Tab & Docs',
+        preset: `Multitasking · RAM ${ramGb} GB`,
+        metricDisplay: browserScore >= 78 ? 'Responsif Instan' : browserScore >= 58 ? 'Lancar Stabil' : 'Tutup Tab Berat',
+        tierLabel: tierOf(browserScore),
+        barPct: browserScore,
+      },
+      {
+        id: 'vscode-docker',
+        title: 'VS Code & Docker Local',
+        preset: `Compile & Container · ${input.cpu.socket}`,
+        metricDisplay: `Skor ${codingScore} / 100`,
+        tierLabel: tierOf(codingScore),
+        barPct: codingScore,
+      },
+      {
+        id: 'meet-screen',
+        title: 'Video Call HD + Screen Share',
+        preset: 'Zoom / Meet + Office',
+        metricDisplay: meetingScore >= 75 ? 'Sangat Mulus' : meetingScore >= 55 ? 'Stabil' : 'Kurangi Aplikasi',
+        tierLabel: tierOf(meetingScore),
+        barPct: meetingScore,
+      },
+      {
+        id: 'canva-photo',
+        title: 'Canva & Photo Editing',
+        preset: '1080p Layer & Ekspor Cepat',
+        metricDisplay: `Skor ${photoScore} / 100`,
+        tierLabel: tierOf(photoScore),
+        barPct: photoScore,
+      },
+    ];
+  }
+
   // Skenario: Editing & Render
   const renderIndex = Math.round(
     clamp((2 * cpuEffectiveScore * gpuEffectiveScore) / (cpuEffectiveScore + gpuEffectiveScore), 10, 100),
@@ -760,9 +830,17 @@ function buildCoreAnalysis(
   const ramFactor = computeRamModifier(input.ram, meta);
   const vramFactor = computeVramModifier(input.gpu.vramGb, input.scenario);
 
-  const rawCpuBase = input.scenario === 'rendering' ? input.cpu.multiCoreScore : input.cpu.gamingScore;
+  const rawCpuBase =
+    input.scenario === 'rendering'
+      ? input.cpu.multiCoreScore
+      : input.scenario === 'daily_multitasking'
+        ? round1(input.cpu.gamingScore * 0.55 + input.cpu.multiCoreScore * 0.45)
+        : input.cpu.gamingScore;
   const cpuEffectiveScore = round1(Math.max(1, rawCpuBase * meta.cpuMultiplier * ramFactor));
-  const gpuEffectiveScore = round1(Math.max(1, input.gpu.rasterScore * meta.gpuMultiplier * vramFactor));
+  const gpuEffectiveScore =
+    input.scenario === 'daily_multitasking'
+      ? round1(clamp(44 + input.gpu.rasterScore * 0.56, 44, 100))
+      : round1(Math.max(1, input.gpu.rasterScore * meta.gpuMultiplier * vramFactor));
 
   const lo = Math.min(cpuEffectiveScore, gpuEffectiveScore);
   const hi = Math.max(cpuEffectiveScore, gpuEffectiveScore);
@@ -822,6 +900,10 @@ function buildCoreAnalysis(
     projectedMetricLabel = 'Proyeksi FPS 4K Ultra (2160p)';
     projectedMetricValue = Math.round(baseCapability * 0.85);
     projectedMetricUnit = 'FPS';
+  } else if (input.scenario === 'daily_multitasking') {
+    projectedMetricLabel = 'Indeks Responsivitas Harian';
+    projectedMetricValue = Math.round(clamp(cpuEffectiveScore * 0.8 + (input.ram ? Math.min(20, input.ram.capacityGb) : 12), 15, 100));
+    projectedMetricUnit = 'indeks / 100';
   } else {
     projectedMetricLabel = 'Indeks Kecepatan Render & Ekspor 4K';
     projectedMetricValue = Math.round(clamp((2 * cpuEffectiveScore * gpuEffectiveScore) / (cpuEffectiveScore + gpuEffectiveScore), 5, 100));
@@ -938,6 +1020,14 @@ function buildCoreAnalysis(
     compatibilityChecks,
     upgradeSuggestions,
     totalSelectedPriceIdr,
+    assumptions: {
+      cpuMultiplier: meta.cpuMultiplier,
+      gpuMultiplier: meta.gpuMultiplier,
+      ramFactor: round1(ramFactor * 100) / 100,
+      vramFactor: round1(vramFactor * 100) / 100,
+      systemOverheadWatts: 90,
+      psuSafetyFactor: 1.35,
+    },
   };
 }
 

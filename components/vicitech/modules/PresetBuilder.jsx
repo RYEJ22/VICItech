@@ -5,6 +5,7 @@ import {
   Sliders, CheckCircle2, Zap, Building2, GraduationCap, Gamepad2, ShoppingCart, FileText, RefreshCw,
   Cpu, CircuitBoard, MemoryStick, HardDrive, Gauge, Monitor, ShieldCheck, Truck, Bookmark, Plus, Minus, X,
   LoaderCircle, Wind, Box, Copy, Check, Wrench, Sparkles, Video, ExternalLink, Store, Share2, ArrowUpRight,
+  AlertTriangle, ChevronDown,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { useLanguage } from "@/components/providers/LanguageProvider";
@@ -158,6 +159,13 @@ const BUDGET_PRESET_CHIPS = [
 
 const TIERS = [{ min: 10, pct: 3 }, { min: 30, pct: 5 }, { min: 100, pct: 8 }];
 const MAX_QTY = 500;
+
+const WORKLOAD_SCENARIOS = [
+  { id: "gaming_1080p", idLabel: "Gaming 1080p", enLabel: "Gaming 1080p", minRamGb: 16, minGpuPrice: 2000000 },
+  { id: "gaming_1440p", idLabel: "Gaming 1440p", enLabel: "Gaming 1440p", minRamGb: 16, minGpuPrice: 4500000 },
+  { id: "creator_render", idLabel: "Kreator / Render", enLabel: "Creator / Rendering", minRamGb: 32, minGpuPrice: 3500000 },
+  { id: "daily_work", idLabel: "Harian & Multitasking", enLabel: "Daily & Multitasking", minRamGb: 8, minGpuPrice: 0 },
+];
 
 /* ───────────────────────── Helpers & Hand-off Matching ───────────────────────── */
 
@@ -454,7 +462,7 @@ function PartRow({ slot, current, marketMatch, open, onToggle, options, deltaFor
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs text-secondary">{slot.label}</p>
             {showBuyBridge && marketMatch.matched ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                 <Store className="h-3 w-3" aria-hidden="true" />
                 {marketMatch.badge}
               </span>
@@ -645,7 +653,7 @@ function OrderDrawer({
           </section>
 
           {notice && (
-            <p role="status" className="flex gap-2 rounded-lg border border-status-live/30 bg-emerald-50 p-3 text-sm text-emerald-800">
+            <p role="status" className="flex gap-2 rounded-lg border border-status-live/30 bg-emerald-500/15 p-3 text-sm text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-status-live" aria-hidden="true" />
               <span>{notice}</span>
             </p>
@@ -723,6 +731,8 @@ export default function PresetBuilder({
   const [shareResult, setShareResult] = useState(null);
   const [loadedSource, setLoadedSource] = useState(null);
   const [loadedProductId, setLoadedProductId] = useState("");
+  const [workloadScenario, setWorkloadScenario] = useState("gaming_1080p");
+  const [showAssumptions, setShowAssumptions] = useState(false);
   const lastProductAppliedRef = useRef("");
   const lastPresetAppliedRef = useRef("");
   const lastCommunityAppliedRef = useRef("");
@@ -1076,6 +1086,61 @@ export default function PresetBuilder({
   const meter = calc.load > 1 ? "bg-status-danger" : calc.load > 0.8 ? "bg-status-sample" : "bg-status-live";
   const nextTier = TIERS.find((t) => qty < t.min);
   const qtyLabel = `${qty} unit`;
+
+  const scenarioAudit = useMemo(() => {
+    const activeScenario = WORKLOAD_SCENARIOS.find((s) => s.id === workloadScenario) || WORKLOAD_SCENARIOS[0];
+    const cpuPart = partOf(catalog, "cpu", sel.cpu);
+    const moboPart = partOf(catalog, "mobo", sel.mobo);
+    const ramPart = partOf(catalog, "ram", sel.ram);
+    const gpuPart = partOf(catalog, "gpu", sel.gpu);
+    const storagePart = partOf(catalog, "storage", sel.storage);
+
+    const socketOk = !cpuPart.sk || !moboPart.sk || cpuPart.sk === moboPart.sk;
+    const ddrOk = !moboPart.ddr || !ramPart.ddr || moboPart.ddr === ramPart.ddr;
+    const compatOk = socketOk && ddrOk;
+
+    const ramGb = Number(ramPart.gb) || 16;
+    const hasGpu = gpuPart.id !== "igpu" && gpuPart.price > 0;
+    const notes = [];
+    if (ramGb < activeScenario.minRamGb) {
+      notes.push(
+        isEnglish
+          ? `RAM ${ramGb} GB is below the ${activeScenario.minRamGb} GB target`
+          : `RAM ${ramGb} GB di bawah target ${activeScenario.minRamGb} GB`,
+      );
+    }
+    if (activeScenario.minGpuPrice > 0 && (!hasGpu || gpuPart.price < activeScenario.minGpuPrice)) {
+      notes.push(
+        isEnglish
+          ? hasGpu
+            ? `Consider higher-tier GPU for smooth ${activeScenario.enLabel}`
+            : `Dedicated GPU recommended for ${activeScenario.enLabel}`
+          : hasGpu
+            ? `Pertimbangkan GPU kelas lebih tinggi untuk ${activeScenario.idLabel}`
+            : `Disarankan GPU diskrit untuk ${activeScenario.idLabel}`,
+      );
+    }
+    if (storagePart.id === "hdd-1t" || storagePart.id === "sata-256") {
+      notes.push(
+        isEnglish
+          ? "NVMe SSD improves OS & app responsiveness"
+          : "NVMe SSD disarankan untuk loading lebih cepat",
+      );
+    }
+
+    return {
+      activeScenario,
+      compatOk,
+      socketLabel: cpuPart.sk || "Standard",
+      ddrLabel: moboPart.ddr ? `DDR${moboPart.ddr}` : "DDR",
+      fitOk: notes.length === 0,
+      fitSummary:
+        notes[0] ||
+        (isEnglish
+          ? `${ramGb} GB RAM & selected GPU align well with ${activeScenario.enLabel}.`
+          : `RAM ${ramGb} GB & GPU terpilih selaras untuk target ${activeScenario.idLabel}.`),
+    };
+  }, [catalog, isEnglish, sel, workloadScenario]);
 
   const startCustomBuild = () => {
     setPresetId("custom");
@@ -1455,7 +1520,7 @@ export default function PresetBuilder({
                     <span
                       className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
                         withinBudget
-                          ? "bg-emerald-50 text-emerald-800"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           : "bg-subtle text-secondary"
                       }`}
                     >
@@ -1498,6 +1563,99 @@ export default function PresetBuilder({
                 </button>
               )}
             </div>
+            {/* Scenario Readiness & Compatibility Strip */}
+            <section
+              aria-label={isEnglish ? "Workload scenario readiness" : "Kesiapan skenario beban kerja"}
+              className="mb-4 rounded-xl border border-default bg-surface p-3.5 shadow-sm sm:p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-accent-primary">
+                  {isEnglish ? "Scenario Target & Diagnostics" : "Target Skenario & Diagnostik"}
+                </p>
+                <span className="font-mono text-[11px] tabular-nums text-secondary">
+                  {calc.watts} W / {calc.cap} W PSU
+                </span>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label={isEnglish ? "Target workload scenario" : "Pilih target beban kerja"}
+                className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+              >
+                {WORKLOAD_SCENARIOS.map((scItem) => {
+                  const active = workloadScenario === scItem.id;
+                  return (
+                    <button
+                      key={scItem.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setWorkloadScenario(scItem.id)}
+                      className={`vt-motion-press min-h-11 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${focusRing} ${
+                        active
+                          ? "border-accent-primary bg-accent-cta text-white shadow-sm"
+                          : "border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      {isEnglish ? scItem.enLabel : scItem.idLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="rounded-lg border border-default bg-canvas p-2.5 text-xs">
+                  <p className="text-[11px] text-secondary">
+                    {isEnglish ? "Socket & Memory" : "Soket & Memori"}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 font-mono font-semibold text-primary">
+                    {scenarioAudit.compatOk ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-status-live" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-sample" aria-hidden="true" />
+                    )}
+                    <span>{scenarioAudit.socketLabel} · {scenarioAudit.ddrLabel}</span>
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-default bg-canvas p-2.5 text-xs">
+                  <p className="text-[11px] text-secondary">
+                    {isEnglish ? "PSU Safety Margin" : "Margin Aman PSU"}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 font-mono font-semibold tabular-nums text-primary">
+                    <Zap className={`h-3.5 w-3.5 shrink-0 ${psuOk ? "text-status-live" : "text-status-danger"}`} aria-hidden="true" />
+                    <span>{loadPct}% · Rec &ge; {recommendedPsuWatts} W</span>
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-default bg-canvas p-2.5 text-xs">
+                  <p className="text-[11px] text-secondary">
+                    {isEnglish ? "Scenario Fit" : "Kesesuaian Target"}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 font-semibold text-primary">
+                    {scenarioAudit.fitOk ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-status-live" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-sample" aria-hidden="true" />
+                    )}
+                    <span>
+                      {scenarioAudit.fitOk
+                        ? isEnglish
+                          ? "Aligned"
+                          : "Sesuai"
+                        : isEnglish
+                          ? "Tuning Note"
+                          : "Saran Optimasi"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-2.5 text-xs leading-relaxed text-secondary">
+                {scenarioAudit.fitSummary}
+              </p>
+            </section>
+
             {loadedSource && (
               <div
                 role="status"
@@ -1644,6 +1802,43 @@ export default function PresetBuilder({
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Garansi komponen {calc.warranty} bulan</span>
               </p>
+
+              <div className="mt-3 border-t border-default pt-2.5">
+                <button
+                  type="button"
+                  aria-expanded={showAssumptions}
+                  onClick={() => setShowAssumptions((prev) => !prev)}
+                  className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+                >
+                  <span>
+                    {isEnglish ? "Calculation Assumptions & Disclaimer" : "Asumsi Kalkulasi & Simulasi"}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-secondary transition-transform ${showAssumptions ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {showAssumptions && (
+                  <div className="mt-2 space-y-1.5 rounded-lg border border-default bg-canvas p-3 font-mono text-[11px] tabular-nums text-secondary">
+                    <p>
+                      • {isEnglish ? "Peak TDP Sum" : "Total TDP Komponen"}: <strong className="text-primary">{calc.watts} W</strong>
+                    </p>
+                    <p>
+                      • {isEnglish ? "PSU +35% Transient Buffer" : "Margin Transien PSU +35%"}:{" "}
+                      <strong className="text-primary">&ge; {recommendedPsuWatts} W</strong>
+                    </p>
+                    <p>
+                      • {isEnglish ? "JIT +5% Market Buffer" : "Buffer Pasar JIT +5%"}:{" "}
+                      <strong className="text-primary">+{idr(calc.jitBuffer)}</strong>
+                    </p>
+                    <p className="pt-1 font-sans text-[11px] leading-relaxed text-secondary">
+                      {isEnglish
+                        ? "Simulation Disclaimer: Prices, wattages, and compatibility checks use ViciTech reference specs and may vary with live stock revisions."
+                        : "Catatan Simulasi: Harga, estimasi daya, dan cek kompatibilitas memakai data acuan ViciTech serta dapat berubah mengikuti stok aktual."}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
 
             <button
@@ -1887,8 +2082,8 @@ export default function PresetBuilder({
             </section>
 
             {specCopyNotice && (
-              <p role="status" aria-live="polite" className="vt-pop flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <p role="status" aria-live="polite" className="vt-pop flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
                 <span>{specCopyNotice}</span>
               </p>
             )}

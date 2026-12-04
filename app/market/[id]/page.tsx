@@ -2,17 +2,15 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  Activity,
   ArrowRight,
   BadgeCheck,
   CheckCircle2,
   ChevronRight,
+  Cpu,
   ExternalLink,
-  FileCheck2,
   Layers,
   MapPin,
   MessageSquare,
-  RefreshCw,
   ShieldCheck,
   Store,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import type { ReactElement } from 'react';
 import { SiteFooter } from '@/components/features/footer/site-footer';
 import { MarketProductCard } from '@/components/features/market/market-product-card';
 import { ProductGallery } from '@/components/features/market/product-gallery';
+import { ProductPresetFitStrip } from '@/components/features/market/product-preset-fit-strip';
 import { ProductPurchaseActions } from '@/components/features/market/product-purchase-actions';
 import { RevealOnScroll } from '@/components/ui/RevealOnScroll';
 import { buildSingleProductJsonLd, JsonLd } from '@/components/features/seo/json-ld';
@@ -32,6 +31,10 @@ import {
   isSampleCatalogProduct,
   resolveCameraProductionSubtype,
 } from '@/lib/market/camera-production';
+import {
+  extractCompatibilityNotes,
+  extractConciseQcHighlights,
+} from '@/lib/market/preset-compatibility';
 import {
   formatIdr,
   getCategoryLabel,
@@ -127,6 +130,8 @@ export default async function ProductDetailPage({
   const gearSubtype = resolveCameraProductionSubtype(product);
   const isSample = isSampleCatalogProduct(product);
   const qcCheckpoints = getCameraProductionQcCheckpoints(product, 'id');
+  const qcHighlights = extractConciseQcHighlights(product, false);
+  const compatibilityNotes = extractCompatibilityNotes(product, false);
   const categoryQueryParam = isCamProd ? CAMERA_PRODUCTION_CATEGORY_ID : product.category;
   const categoryLabel = isCamProd
     ? gearSubtype
@@ -238,7 +243,7 @@ export default async function ProductDetailPage({
                 </p>
               </div>
 
-              {partnerAttribution.isPartnerListing && (
+              {partnerAttribution.isPartnerListing ? (
                 <div className="space-y-2 rounded-xl border border-accent-primary/35 bg-accent-subtle p-3.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-primary">
@@ -281,6 +286,16 @@ export default async function ProductDetailPage({
                     <span>Lihat Direktori Mitra Resmi</span>
                     <ArrowRight className="h-3 w-3" aria-hidden="true" />
                   </Link>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-canvas px-3.5 py-2.5 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-primary">
+                    <BadgeCheck className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+                    <span>ViciTech Official</span>
+                  </span>
+                  <span className="text-[11px] text-secondary">
+                    Unit terkurasi &amp; garansi protokol IoT QC
+                  </span>
                 </div>
               )}
 
@@ -491,106 +506,76 @@ export default async function ProductDetailPage({
             </section>
           </div>
 
-          {/* Trust & Guarantee Rail */}
-          <aside aria-labelledby="guarantee-heading" className="lg:col-span-4">
-            <section className="rounded-xl border border-default bg-surface p-6 shadow-sm">
-              <span className="inline-flex items-center rounded-md border border-default bg-subtle px-2.5 py-1 text-xs font-semibold text-primary">
-                Standar Protokol ViciTech
-              </span>
-              <h2
-                id="guarantee-heading"
-                className="tracking-tight mt-3 font-sans text-xl font-bold text-primary [text-wrap:balance]"
-              >
-                Jaminan IoT QC &amp; Garansi ViciTech
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-secondary">
-                Setiap perangkat keras dan paket rakitan melalui pemeriksaan fungsional terstruktur
-                sebelum diserahkan kepada pembeli.
-              </p>
-
-              <ul className="mt-5 space-y-4">
-                <li className="flex items-start gap-3">
-                  <Activity
-                    className="mt-0.5 h-5 w-5 shrink-0 text-status-live"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-primary">
-                      Protokol 15-Titik IoT QC &amp; Burn-In
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-secondary">
-                      Pemantauan suhu beban puncak, stabilitas tegangan, dan kelayakan termal.
-                    </p>
-                  </div>
-                </li>
-
-                <li className="flex items-start gap-3">
-                  <ShieldCheck
-                    className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-primary">
-                      Dukungan Mitra Servis Resmi
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-secondary">
-                      Konsultasi perawatan berkala dan garansi terintegrasi di seluruh mitra kota.
-                    </p>
-                  </div>
-                </li>
-
-                <li className="flex items-start gap-3">
-                  <FileCheck2
-                    className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-primary">
-                      Transparansi Nomor Seri Digital
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-secondary">
-                      Lacak riwayat uji perangkat langsung melalui Panel IoT QC ViciTech.
-                    </p>
-                  </div>
-                </li>
-
-                <li className="flex items-start gap-3">
-                  <RefreshCw
-                    className="mt-0.5 h-5 w-5 shrink-0 text-accent-primary"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-primary">Opsi Circular Trade-In</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-secondary">
-                      Tukar tambah perangkat lama untuk memotong biaya upgrade unit berikutnya.
-                    </p>
-                  </div>
-                </li>
-              </ul>
-
-              <div className="mt-6 flex flex-col gap-2 border-t border-default pt-4">
-                <Link
-                  href="/qc-panel"
-                  className="inline-flex min-h-11 items-center justify-between rounded-lg border border-default bg-subtle px-4 py-2 text-xs font-medium text-primary transition hover:border-accent-primary/50 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+          {/* Concise Compatibility & QC Rail */}
+          <aside aria-labelledby="guarantee-heading" className="space-y-4 lg:col-span-4">
+            <section className="rounded-xl border border-default bg-surface p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="guarantee-heading"
+                  className="flex items-center gap-2 font-sans text-base font-bold text-primary"
                 >
-                  <span>Cek Sertifikat di Panel IoT QC</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
-                </Link>
-                <Link
-                  href="/messages"
-                  className="inline-flex min-h-11 items-center justify-between rounded-lg border border-default bg-surface px-4 py-2 text-xs font-medium text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                  <ShieldCheck className="h-4 w-4 text-status-live" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Ringkasan QC &amp; Kondisi</span>
+                </h2>
+                <span
+                  data-badge-essential={isSample ? 'true' : undefined}
+                  className={isSample ? 'vt-badge-simulated' : 'vt-badge-live'}
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <MessageSquare className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
-                    Tanya Teknisi via DM
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-secondary" strokeWidth={1.75} aria-hidden="true" />
-                </Link>
+                  {isSample ? 'Demo QC' : trustBadge.hasVerifiedQc ? 'QC Verified' : 'Curated'}
+                </span>
               </div>
+
+              <dl className="mt-4 divide-y divide-default rounded-lg border border-default bg-canvas">
+                {qcHighlights.map((item) => (
+                  <div key={item.id} className="px-3.5 py-2.5 text-xs">
+                    <dt className="font-medium text-secondary">{item.label}</dt>
+                    <dd className="mt-0.5 font-mono font-semibold text-primary">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <Link
+                href="/qc-panel"
+                className="vt-motion-press mt-4 inline-flex min-h-11 w-full items-center justify-between rounded-lg border border-default bg-subtle px-4 py-2 text-xs font-medium text-primary transition hover:border-accent-primary/50 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              >
+                <span>Cek Sertifikat di Panel IoT QC</span>
+                <ArrowRight className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+              </Link>
+            </section>
+
+            <section
+              aria-labelledby="compatibility-heading"
+              className="space-y-4 rounded-xl border border-default bg-surface p-5 shadow-sm"
+            >
+              <h2
+                id="compatibility-heading"
+                className="flex items-center gap-2 font-sans text-base font-bold text-primary"
+              >
+                <Cpu className="h-4 w-4 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
+                <span>Catatan Kompatibilitas</span>
+              </h2>
+
+              <dl className="divide-y divide-default rounded-lg border border-default bg-canvas">
+                {compatibilityNotes.map((note) => (
+                  <div key={note.id} className="px-3.5 py-2.5 text-xs">
+                    <dt className="font-medium text-secondary">{note.label}</dt>
+                    <dd className="mt-0.5 font-mono font-semibold text-primary">{note.value}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <ProductPresetFitStrip product={product} />
+
+              <Link
+                href="/messages"
+                className="vt-motion-press inline-flex min-h-11 w-full items-center justify-between rounded-lg border border-default bg-surface px-4 py-2 text-xs font-medium text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageSquare className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+                  Tanya Teknisi / Mitra via DM
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-secondary" strokeWidth={1.75} aria-hidden="true" />
+              </Link>
             </section>
           </aside>
         </div>

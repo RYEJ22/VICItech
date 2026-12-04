@@ -190,12 +190,12 @@ export function PartnerFinancialAuditPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <select
             aria-label={isEnglish ? 'Filter by partner' : 'Filter berdasarkan mitra'}
             value={partnerFilter}
             onChange={(e) => setPartnerFilter(e.target.value)}
-            className="min-h-11 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary outline-none focus:border-accent-primary"
+            className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary outline-none focus:border-accent-primary sm:w-auto"
           >
             <option value="all">{isEnglish ? 'All Partners' : 'Semua Mitra'}</option>
             {audit.summaries.map((p) => (
@@ -209,7 +209,7 @@ export function PartnerFinancialAuditPanel({
             aria-label={isEnglish ? 'Filter by settlement status' : 'Filter status pencairan'}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as SettlementFilter)}
-            className="min-h-11 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary outline-none focus:border-accent-primary"
+            className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-medium text-primary outline-none focus:border-accent-primary sm:w-auto"
           >
             <option value="all">{isEnglish ? 'All Statuses' : 'Semua Status'}</option>
             <option value="settled">{isEnglish ? 'Settled' : 'Tercairkan'}</option>
@@ -221,7 +221,7 @@ export function PartnerFinancialAuditPanel({
             type="button"
             disabled={isLoading}
             onClick={() => void fetchAudit()}
-            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} strokeWidth={1.75} aria-hidden="true" />
             <span>{isEnglish ? 'Refresh' : 'Muat Ulang'}</span>
@@ -230,7 +230,7 @@ export function PartnerFinancialAuditPanel({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
           >
             <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>{isEnglish ? 'Export Audit CSV' : 'Ekspor Audit CSV'}</span>
@@ -241,9 +241,9 @@ export function PartnerFinancialAuditPanel({
       {(loadError || audit.warning) && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-950"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/15 px-4 py-3 text-xs font-medium text-amber-900 dark:text-amber-200"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
           <span>{loadError || audit.warning}</span>
         </div>
       )}

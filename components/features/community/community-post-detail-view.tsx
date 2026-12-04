@@ -22,6 +22,7 @@ import {
   ShoppingBag,
   Sliders,
   Smile,
+  Store,
   ThumbsUp,
   User,
   UserRound,
@@ -45,17 +46,20 @@ import {
   COMMUNITY_BOOKMARKS_STORAGE_KEY,
   COMMUNITY_BOOKMARKS_UPDATED_EVENT,
   COMMUNITY_CATEGORY_LABELS,
+  COMMUNITY_POST_FORMAT_META,
   COMMUNITY_ROLE_META,
   COMMUNITY_UUID_RE,
   formatCommunityFullDate,
   formatCommunityIdr,
   loadCommunityBookmarks,
+  resolveCommunityPostFormat,
   resolveCommunityPostHref,
   toggleCommunityBookmark,
 } from '@/lib/community/community-posts';
 import type {
   CommunityAuthorSnapshot,
   CommunityCommentDetail,
+  CommunityRelatedMarketItem,
 } from '@/lib/community/community-posts';
 import {
   DEFAULT_PROFILE_VISUAL_STYLE,
@@ -527,11 +531,23 @@ export function CommunityPostDetailView({
   const isVideoPost =
     post.mediaType === 'video' ||
     (post.mediaUrls.length === 1 && /\.(mp4|webm)(\?|$)/i.test(post.mediaUrls[0] ?? ''));
+  const postFormat = resolveCommunityPostFormat(post);
+  const formatMeta = COMMUNITY_POST_FORMAT_META[postFormat];
+  const relatedMarketItems = initialData.relatedMarketItems ?? [];
+  const marketBySpecLabel = new Map<string, CommunityRelatedMarketItem>();
+  for (const item of relatedMarketItems) {
+    if (item.matchedLabel) {
+      marketBySpecLabel.set(item.matchedLabel.trim().toLowerCase(), item);
+    }
+  }
   const showLinkedHardwareTools =
     post.specs.length > 0 || post.cost !== null || post.cat === 'hardware' || post.cat === 'qa' || post.cat === 'guide';
   const canLoadInToolkit = hasLoadableToolkitSpecs(post.specs);
   const toolkitHref = canLoadInToolkit ? buildToolkitUrlFromPost(post) : '/builder';
-  const bottleneckHref = buildBottleneckUrlFromSpecs(post.specs);
+  const bottleneckHref = buildBottleneckUrlFromSpecs(post.specs, {
+    fromPost: post.id,
+    title: post.title,
+  });
 
   const actionBtnClass = `vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${focusRing}`;
 
@@ -556,6 +572,11 @@ export function CommunityPostDetailView({
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${formatMeta.badgeClass}`}
+            >
+              <span>{isEnglish ? formatMeta.en : formatMeta.id}</span>
+            </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${catMeta.badgeClass}`}
             >
@@ -860,19 +881,31 @@ export function CommunityPostDetailView({
                       )}
                     </div>
                     <dl className="divide-y divide-default text-xs sm:grid sm:grid-cols-2 sm:divide-y-0 sm:gap-x-6 sm:p-3 sm:text-sm">
-                      {post.specs.map(([label, val]) => (
-                        <div
-                          key={label}
-                          className="flex min-w-0 items-baseline justify-between gap-3 px-4 py-2 sm:px-1"
-                        >
-                          <dt className="min-w-0 break-words font-medium text-secondary">
-                            {label}
-                          </dt>
-                          <dd className="min-w-0 break-words text-right font-mono font-semibold text-primary">
-                            {val}
-                          </dd>
-                        </div>
-                      ))}
+                      {post.specs.map(([label, val]) => {
+                        const matchedMarketItem = marketBySpecLabel.get(label.trim().toLowerCase());
+                        return (
+                          <div
+                            key={label}
+                            className="flex min-w-0 items-baseline justify-between gap-3 px-4 py-2 sm:px-1"
+                          >
+                            <dt className="min-w-0 break-words font-medium text-secondary">
+                              {label}
+                            </dt>
+                            <dd className="min-w-0 break-words text-right font-mono font-semibold text-primary">
+                              <span>{val}</span>
+                              {matchedMarketItem && (
+                                <Link
+                                  href={matchedMarketItem.href}
+                                  className={`ml-2 inline-flex items-center gap-0.5 rounded bg-accent-subtle px-1.5 py-0.5 font-sans text-[10px] font-semibold text-accent-cta hover:bg-accent-primary/15 ${focusRing}`}
+                                >
+                                  <span>Market</span>
+                                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                                </Link>
+                              )}
+                            </dd>
+                          </div>
+                        );
+                      })}
                     </dl>
                     {canLoadInToolkit && (
                       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-default bg-surface/70 px-4 py-3">
@@ -1269,6 +1302,70 @@ export function CommunityPostDetailView({
                 )}
               </section>
             ) : null}
+
+            {relatedMarketItems.length > 0 && (
+              <section className="space-y-3 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-5">
+                <div className="flex items-center justify-between gap-2 border-b border-default pb-2.5">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent-primary">
+                    <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isEnglish ? 'Related Market Items' : 'Produk Terkait di Market'}</span>
+                  </h2>
+                  <Link
+                    href="/market"
+                    className="text-xs font-semibold text-accent-cta hover:underline"
+                  >
+                    {isEnglish ? 'Market' : 'Semua'}
+                  </Link>
+                </div>
+                <ul className="space-y-2.5">
+                  {relatedMarketItems.map((item) => (
+                    <li key={item.id}>
+                      <Link
+                        href={item.href}
+                        className={`vt-btn-tactile group flex min-h-11 items-center gap-3 rounded-xl border border-default bg-canvas p-2.5 transition-colors hover:border-accent-primary/40 hover:bg-subtle ${focusRing}`}
+                      >
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt=""
+                            width={48}
+                            height={48}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-12 w-12 shrink-0 rounded-lg border border-default object-cover"
+                          />
+                        ) : (
+                          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-default bg-surface text-accent-cta">
+                            <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.matchedLabel && (
+                              <span className="rounded bg-accent-subtle px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-cta">
+                                {item.matchedLabel}
+                              </span>
+                            )}
+                            {item.partnerName && (
+                              <span className="truncate rounded border border-emerald-600/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                {isEnglish ? `Partner: ${item.partnerName}` : `Mitra: ${item.partnerName}`}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-primary group-hover:text-accent-cta">
+                            {item.title}
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs font-bold tabular-nums text-status-live">
+                            {formatCommunityIdr(item.price)}
+                          </p>
+                        </div>
+                        <ArrowUpRight className="h-4 w-4 shrink-0 text-secondary group-hover:text-accent-cta" aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {showLinkedHardwareTools && (
               <section className="space-y-3 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-5">

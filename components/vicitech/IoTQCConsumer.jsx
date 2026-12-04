@@ -1,11 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Activity, Cpu, Gauge, LoaderCircle, Radio, Search, ShieldCheck, Thermometer, Timer, Wifi } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  ArrowUpRight,
+  BatteryCharging,
+  Bot,
+  Check,
+  CheckCircle2,
+  Copy,
+  Cpu,
+  Gauge,
+  HardDrive,
+  LoaderCircle,
+  Radio,
+  Search,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Thermometer,
+  Timer,
+  Wifi,
+  Wrench,
+} from "lucide-react";
+import { openAiConsultation } from "@/lib/ai/open-ai-consultation";
 import { getQcTrackingRecord, listMyOrders } from "@/lib/supabase";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { useUserSettings } from "@/hooks/useUserSettings";
+import {
+  QC_MILESTONES,
+  SERVICE_GOAL_OPTIONS,
+  SIMULATED_DEMO_QC_RECORD,
+  SIMULATED_DEMO_QC_TELEMETRY,
+  buildServiceConsultationBrief,
+  loadAvailableServicePresets,
+  resolveQcMilestoneIndex,
+} from "@/lib/services/service-preset-brief";
 import { formatTelemetryMetric, formatTemperature } from "@/lib/user-settings";
 
 const SERIAL_PATTERN = /^VICI-[A-Z]{3}-\d{4}-\d{4}$/;
@@ -152,6 +184,75 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState("");
+  const [savedPresets, setSavedPresets] = useState([]);
+  const [selectedPresetId, setSelectedPresetId] = useState("custom");
+  const [serviceGoal, setServiceGoal] = useState("bench_qc");
+  const [customSpecInput, setCustomSpecInput] = useState("");
+  const [briefCopied, setBriefCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    loadAvailableServicePresets()
+      .then((list) => {
+        if (!active) return;
+        setSavedPresets(list);
+        if (typeof window !== "undefined") {
+          const urlPreset = new URLSearchParams(window.location.search).get("preset")?.trim();
+          if (urlPreset && list.some((p) => p.id === urlPreset)) {
+            setSelectedPresetId(urlPreset);
+            return;
+          }
+        }
+        if (list.length > 0) {
+          setSelectedPresetId(list[0].id);
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!briefCopied) return undefined;
+    const t = window.setTimeout(() => setBriefCopied(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [briefCopied]);
+
+  const activePreset = useMemo(
+    () => savedPresets.find((p) => p.id === selectedPresetId) || null,
+    [savedPresets, selectedPresetId],
+  );
+
+  const serviceBrief = useMemo(
+    () =>
+      buildServiceConsultationBrief({
+        preset: activePreset,
+        customSpec: customSpecInput,
+        goal: serviceGoal,
+        isEnglish,
+      }),
+    [activePreset, customSpecInput, isEnglish, serviceGoal],
+  );
+
+  const handlePreviewDemoFlow = () => {
+    setError("");
+    setQuery(SIMULATED_DEMO_QC_RECORD.serial_number);
+    setRecord(SIMULATED_DEMO_QC_RECORD);
+    setTelemetry(SIMULATED_DEMO_QC_TELEMETRY);
+    setStatus("ready");
+  };
+
+  const handleCopyServiceBrief = async () => {
+    try {
+      await navigator.clipboard.writeText(serviceBrief);
+      setBriefCopied(true);
+    } catch {
+      setBriefCopied(false);
+    }
+  };
 
   useEffect(() => {
     if (!onTelemetrySourceChange) return;
@@ -276,7 +377,7 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
 
   useEffect(() => {
     const serial = record?.serial_number;
-    if (!serial) return undefined;
+    if (!serial || record?.source === "admin_simulation") return undefined;
 
     let active = true;
     let client;
@@ -345,9 +446,52 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
   }, [record?.serial_number]);
 
   const progress = getProgress(record);
+  const milestoneIndex = resolveQcMilestoneIndex(record);
+  const isLiveEsp32 = telemetry?.source === "esp32";
+  const isSimulatedDemo = telemetry?.source === "admin_simulation" || record?.source === "admin_simulation";
   const testLabel = translateStressStatus(record?.stress_test_status || record?.status, isEnglish);
   const burninHours = Number(telemetry?.burnin_hours ?? record?.burnin_hours ?? 0);
   const qcPointGroups = isEnglish ? QC_15_POINT_GROUPS_EN : QC_15_POINT_GROUPS;
+
+  const qcHighlights = [
+    {
+      id: "thermal",
+      icon: Thermometer,
+      title: isEnglish ? "Thermal Ceiling" : "Batas Suhu & Termal",
+      metric:
+        telemetry?.cpu_temp_c != null
+          ? `CPU ${formatTemperature(telemetry.cpu_temp_c, userSettings.temperatureUnit, 1)} · GPU ${formatTemperature(telemetry.gpu_temp_c, userSettings.temperatureUnit, 1)}`
+          : isEnglish
+            ? "Target < 85 °C under load"
+            : "Target < 85 °C beban penuh",
+      done: milestoneIndex >= 2 || (telemetry?.cpu_temp_c != null && Number(telemetry.cpu_temp_c) < 88),
+      inProgress: milestoneIndex === 1,
+    },
+    {
+      id: "stress",
+      icon: Timer,
+      title: isEnglish ? "Stress Test Stability" : "Stabilitas Stress Test",
+      metric: `${burninHours}/4 ${isEnglish ? "hrs" : "jam"} · ${telemetry?.voltage_stability == null ? "12V/5V" : `${telemetry.voltage_stability}%`}`,
+      done: milestoneIndex >= 2,
+      inProgress: milestoneIndex === 1,
+    },
+    {
+      id: "storage",
+      icon: HardDrive,
+      title: isEnglish ? "Storage SMART Health" : "Kesehatan Storage SMART",
+      metric: isEnglish ? "NVMe/SSD wear & bad-sector scan" : "Cek SMART NVMe/SSD & bad-sector",
+      done: milestoneIndex >= 2,
+      inProgress: milestoneIndex === 1,
+    },
+    {
+      id: "power",
+      icon: BatteryCharging,
+      title: isEnglish ? "Power & Battery Health" : "Kesehatan Daya & Baterai",
+      metric: isEnglish ? "PSU rail ripple & battery cycle" : "Rail PSU & kondisi sel baterai",
+      done: milestoneIndex >= 2,
+      inProgress: milestoneIndex === 1,
+    },
+  ];
 
   const sourceBadge = telemetry?.source === "esp32" ? (
     <span data-badge-essential="true" className="vt-badge-live">Live ESP32</span>
@@ -459,7 +603,7 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
           <button
             type="submit"
             disabled={status === "loading"}
-            className="min-h-11 rounded-lg bg-accent-cta px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-cta-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+            className="vt-motion-press vt-btn-tactile min-h-11 rounded-lg bg-accent-cta px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-cta-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
           >
             {status === "loading"
               ? isEnglish
@@ -468,6 +612,14 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
               : isEnglish
                 ? "Track Device"
                 : "Lacak Perangkat"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePreviewDemoFlow}
+            className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:border-accent-primary/45 hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:text-sm"
+          >
+            <Sparkles className="h-4 w-4 text-accent-primary" aria-hidden="true" />
+            <span>{isEnglish ? "Preview Demo QC" : "Pratinjau Demo QC"}</span>
           </button>
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-status-danger">{error}</p>}
@@ -541,6 +693,75 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
             </div>
           </div>
 
+          {/* 4-Step Transparent Service & QC Milestone Stepper */}
+          <div className="rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-sans text-sm font-bold text-primary sm:text-base">
+                {isEnglish ? "Service & QC Verification Milestones" : "Tahapan Verifikasi Servis & QC"}
+              </h3>
+              <span className={isLiveEsp32 ? "vt-badge-live" : isSimulatedDemo ? "vt-badge-simulated" : "vt-badge-sample"}>
+                {isLiveEsp32
+                  ? "Live ESP32"
+                  : isSimulatedDemo
+                    ? "Simulated / Demo"
+                    : isEnglish
+                      ? "Live Order Sync"
+                      : "Sinkron Pesanan Live"}
+              </span>
+            </div>
+            <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {QC_MILESTONES.map((step, idx) => {
+                const done = idx < milestoneIndex || (idx === 3 && milestoneIndex === 3);
+                const current = idx === milestoneIndex && milestoneIndex < 3;
+                return (
+                  <li
+                    key={step.id}
+                    className={`rounded-xl border p-3 transition-colors ${
+                      done
+                        ? "border-emerald-500/35 bg-emerald-500/10"
+                        : current
+                          ? "border-accent-primary/50 bg-accent-subtle"
+                          : "border-default bg-canvas opacity-75"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                          done
+                            ? "bg-emerald-600 text-white"
+                            : current
+                              ? "bg-accent-cta text-white"
+                              : "border border-default bg-surface text-secondary"
+                        }`}
+                      >
+                        {done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : step.stepNumber}
+                      </span>
+                      <span className="font-mono text-[10px] font-semibold uppercase text-secondary">
+                        {done
+                          ? isEnglish
+                            ? "Done"
+                            : "Selesai"
+                          : current
+                            ? isEnglish
+                              ? "Active"
+                              : "Aktif"
+                            : isEnglish
+                              ? "Next"
+                              : "Antrean"}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs font-bold text-primary">
+                      {isEnglish ? step.enLabel : step.idLabel}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-secondary">
+                      {isEnglish ? step.enNote : step.idNote}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Stat
               icon={Cpu}
@@ -589,6 +810,63 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
               detail={isEnglish ? `${burninHours} / 4 hrs burn-in` : `${burninHours} / 4 jam burn-in`}
               color="text-accent-primary"
             />
+          </div>
+
+          {/* Scannable QC Checklist Highlights */}
+          <div className="rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-sans text-sm font-bold text-primary sm:text-base">
+                {isEnglish ? "Key Inspection Checklist" : "Ringkasan Ceklis Inspeksi Utama"}
+              </h3>
+              <span className="font-mono text-[11px] tabular-nums text-secondary">
+                {qcHighlights.filter((h) => h.done).length} / {qcHighlights.length}{" "}
+                {isEnglish ? "verified" : "terverifikasi"}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {qcHighlights.map((item) => {
+                const ItemIcon = item.icon;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-default bg-canvas p-3"
+                  >
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-default bg-surface text-accent-cta">
+                        <ItemIcon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-primary">{item.title}</p>
+                        <p className="mt-0.5 break-words font-mono text-[11px] tabular-nums text-secondary">
+                          {item.metric}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        item.done
+                          ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : item.inProgress
+                            ? "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                            : "border-default bg-subtle text-secondary"
+                      }`}
+                    >
+                      {item.done
+                        ? isEnglish
+                          ? "Passed"
+                          : "Lulus"
+                        : item.inProgress
+                          ? isEnglish
+                            ? "Testing"
+                            : "Diperiksa"
+                          : isEnglish
+                            ? "Queued"
+                            : "Antrean"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="rounded-xl border border-default bg-surface p-4 text-xs leading-relaxed text-secondary shadow-sm">
@@ -640,13 +918,166 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
               <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-secondary">
                 {group.items.map((item) => (
                   <li key={item} className="flex items-start gap-2">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" strokeWidth={1.75} aria-hidden="true" />
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-live" strokeWidth={1.75} aria-hidden="true" />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Request Service / QC with Saved Toolkit Preset (Zero Retyping) */}
+      <section
+        aria-labelledby="qc-preset-service-heading"
+        className="rounded-xl border border-default bg-surface p-4 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-default pb-3.5">
+          <div className="min-w-0">
+            <h3 id="qc-preset-service-heading" className="flex items-center gap-2 font-sans text-base font-bold text-primary sm:text-lg">
+              <Wrench className="h-4 w-4 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {isEnglish
+                  ? "Request Service / Bench QC from Toolkit Preset"
+                  : "Ajukan Servis / Bench QC dari Preset Toolkit"}
+              </span>
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-secondary">
+              {isEnglish
+                ? "Auto-fill technician consultation or partner service booking with your saved Toolkit hardware specs."
+                : "Isi otomatis pengajuan konsultasi teknis atau booking servis bengkel menggunakan spesifikasi rakitan Toolkit Anda."}
+            </p>
+          </div>
+          <Link
+            href="/builder"
+            className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-default bg-canvas px-3 py-1.5 text-xs font-semibold text-primary hover:border-accent-primary/40 hover:bg-subtle"
+          >
+            <Sliders className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+            <span>{isEnglish ? "Open Toolkit Builder" : "Buka Toolkit Builder"}</span>
+          </Link>
+        </div>
+
+        <div className="mt-4 space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <label htmlFor="qc-service-preset" className="mb-1.5 block text-xs font-semibold text-primary">
+                {isEnglish ? "Saved Toolkit Build / Spec Source" : "Pilih Preset Toolkit / Spesifikasi"}
+              </label>
+              <select
+                id="qc-service-preset"
+                value={selectedPresetId}
+                onChange={(e) => setSelectedPresetId(e.target.value)}
+                className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-xs text-primary sm:text-sm"
+              >
+                {savedPresets.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name} {preset.partsSummary ? `— ${preset.partsSummary}` : ""}
+                  </option>
+                ))}
+                <option value="custom">
+                  {isEnglish ? "Enter device specs manually…" : "Tulis spesifikasi perangkat manual…"}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-primary">
+                {isEnglish ? "Service / Inspection Goal" : "Tujuan Layanan / Inspeksi"}
+              </p>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3" role="radiogroup" aria-label="Tujuan layanan QC">
+                {SERVICE_GOAL_OPTIONS.map((opt) => {
+                  const active = serviceGoal === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setServiceGoal(opt.id)}
+                      className={`vt-motion-press min-h-11 rounded-lg border px-2.5 py-2 text-[11px] font-semibold leading-tight transition-colors ${
+                        active
+                          ? "border-accent-primary bg-accent-subtle text-accent-cta"
+                          : "border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
+                      }`}
+                    >
+                      {isEnglish ? opt.enLabel : opt.idLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {!activePreset && (
+            <div>
+              <label htmlFor="qc-custom-spec" className="mb-1.5 block text-xs font-semibold text-primary">
+                {isEnglish ? "Device Model or Spec Summary" : "Model Perangkat atau Ringkasan Spek"}
+              </label>
+              <input
+                id="qc-custom-spec"
+                type="text"
+                maxLength={240}
+                value={customSpecInput}
+                onChange={(e) => setCustomSpecInput(e.target.value)}
+                placeholder={
+                  isEnglish
+                    ? "e.g. Ryzen 5 7600 + RTX 4060, 16 GB DDR5, thermal check"
+                    : "Cth. Ryzen 5 7600 + RTX 4060, 16 GB DDR5, cek suhu & PSU"
+                }
+                className="vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2 text-xs text-primary sm:text-sm"
+              />
+            </div>
+          )}
+
+          <div className="rounded-xl border border-default bg-canvas p-3">
+            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-secondary">
+              {isEnglish ? "Pre-Filled Consultation Brief" : "Pratinjau Pengajuan Terisi Otomatis"}
+            </p>
+            <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-primary">
+              {serviceBrief}
+            </pre>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => openAiConsultation(serviceBrief)}
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2.5 text-xs font-semibold text-white hover:bg-accent-cta-hover sm:flex-initial sm:text-sm"
+            >
+              <Bot className="h-4 w-4" aria-hidden="true" />
+              <span>{isEnglish ? "Consult ViciTech Technician" : "Konsultasi Teknisi AI"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyServiceBrief()}
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-4 py-2.5 text-xs font-semibold text-primary hover:border-accent-primary/40 hover:bg-subtle sm:text-sm"
+            >
+              {briefCopied ? (
+                <CheckCircle2 className="h-4 w-4 text-status-live" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4 text-accent-cta" aria-hidden="true" />
+              )}
+              <span>
+                {briefCopied
+                  ? isEnglish
+                    ? "Brief Copied"
+                    : "Brief Tersalin"
+                  : isEnglish
+                    ? "Copy Brief"
+                    : "Salin Brief"}
+              </span>
+            </button>
+
+            <Link
+              href={activePreset ? `/partners?preset=${encodeURIComponent(activePreset.id)}` : "/partners"}
+              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-accent-primary/35 bg-accent-subtle px-4 py-2.5 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 sm:text-sm"
+            >
+              <span>{isEnglish ? "Book Verified Service Partner" : "Pilih Mitra Servis Resmi"}</span>
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </section>
     </div>

@@ -5,6 +5,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowUpRight,
+  Bookmark,
   Bot,
   Check,
   CheckCircle2,
@@ -30,8 +31,12 @@ import {
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { openAiConsultation } from "@/lib/ai/open-ai-consultation";
+import { resolveCommunityPostHref } from "@/lib/community/community-posts";
 import { listHardwareComponents } from "@/lib/hardware/components";
 import { buildMarketCatalogUrl, matchPartToMarket } from "@/lib/part-matcher";
+import { saveUserPreset } from "@/lib/supabase";
+import { getSupabaseBrowserClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
+import { publishToolkitBuildToCommunity } from "@/lib/toolkit/build-handoff";
 import { formatVersusIdr } from "@/lib/algorithms/versusEngine";
 import { generateBottleneckCardPng } from "@/lib/algorithms/bottleneckCardCanvas";
 import {
@@ -54,40 +59,40 @@ const DEFAULT_SELECTION = {
 
 const SEVERITY_UI = {
   optimal: {
-    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    badgeClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
     strokeClass: "stroke-emerald-600",
-    textClass: "text-emerald-700",
+    textClass: "text-emerald-700 dark:text-emerald-300",
     Icon: CheckCircle2,
   },
   warning: {
-    badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    badgeClass: "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300",
     strokeClass: "stroke-amber-500",
-    textClass: "text-amber-700",
+    textClass: "text-amber-700 dark:text-amber-300",
     Icon: AlertTriangle,
   },
   high: {
-    badgeClass: "border-rose-200 bg-rose-50 text-rose-800",
+    badgeClass: "border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300",
     strokeClass: "stroke-rose-600",
-    textClass: "text-rose-700",
+    textClass: "text-rose-700 dark:text-rose-300",
     Icon: ShieldAlert,
   },
 };
 
 const PSU_STATUS_UI = {
   safe: {
-    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    badgeClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
     barClass: "bg-emerald-600",
     strokeClass: "stroke-emerald-600",
     segmentActive: "bg-emerald-600",
   },
   tight: {
-    badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    badgeClass: "border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-300",
     barClass: "bg-amber-500",
     strokeClass: "stroke-amber-500",
     segmentActive: "bg-amber-500",
   },
   insufficient: {
-    badgeClass: "border-rose-200 bg-rose-50 text-rose-800",
+    badgeClass: "border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-300",
     barClass: "bg-rose-600",
     strokeClass: "stroke-rose-600",
     segmentActive: "bg-rose-600",
@@ -98,6 +103,14 @@ const PSU_STATUS_UI = {
     strokeClass: "stroke-secondary/40",
     segmentActive: "bg-secondary/40",
   },
+};
+
+const SCENARIO_DESC_EN = {
+  "1080p_esports": "Higher CPU demand to push 144–240+ FPS in competitive esports titles.",
+  "1440p_aaa": "Balanced CPU and GPU demand for QHD high-fidelity AAA gaming.",
+  "4k_ultra": "Heavy GPU shader and VRAM pressure at 2160p resolution.",
+  rendering: "Leverages multi-core CPU threads, larger RAM capacity, and GPU VRAM.",
+  daily_multitasking: "Prioritizes snappy CPU responsiveness and RAM headroom for heavy tabs, coding, and video calls.",
 };
 
 const focusRing =
@@ -468,6 +481,14 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
   const [shareStatus, setShareStatus] = useState("");
   const [isGeneratingCard, setIsGeneratingCard] = useState(false);
   const [showMethodology, setShowMethodology] = useState(false);
+  const [loadedFromPost, setLoadedFromPost] = useState(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState(null);
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const [communityTitle, setCommunityTitle] = useState("");
+  const [communityBody, setCommunityBody] = useState("");
+  const [communityPublishing, setCommunityPublishing] = useState(false);
+  const [communityResult, setCommunityResult] = useState(null);
   const appliedQueryRef = useRef(false);
 
   useEffect(() => {
@@ -497,7 +518,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
     [remoteComponents],
   );
 
-  // Terima konfigurasi langsung dari Preset Builder via query params (?cpu=...&gpu=...&ram=...&mobo=...&psu=...)
+  // Terima konfigurasi langsung dari Preset Builder / Community via query params (?cpu=...&gpu=...&fromPost=...)
   useEffect(() => {
     if (appliedQueryRef.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -507,6 +528,8 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
     const moboParam = params.get("mobo");
     const psuParam = params.get("psu");
     const scenarioParam = params.get("scenario");
+    const fromPostParam = params.get("fromPost")?.trim() || "";
+    const titleParam = params.get("title")?.trim() || "";
 
     if (!cpuParam && !gpuParam && !ramParam && !moboParam && !psuParam) return;
     appliedQueryRef.current = true;
@@ -536,8 +559,25 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
           ? scenarioParam
           : prev.scenario,
     }));
-    setActionNote("Konfigurasi rakitan dari Preset Builder berhasil dimuat untuk analisis bottleneck.");
-  }, [catalog]);
+
+    if (fromPostParam) {
+      setLoadedFromPost({
+        id: fromPostParam,
+        title: titleParam || (isEnglish ? "Community Build" : "Rakitan Komunitas"),
+        href: resolveCommunityPostHref(fromPostParam),
+      });
+    }
+
+    setActionNote(
+      fromPostParam
+        ? isEnglish
+          ? `Loaded specs from "${titleParam || "Community Post"}" into Bottleneck Analyzer.`
+          : `Spesifikasi dari "${titleParam || "Postingan Komunitas"}" dimuat ke Bottleneck Analyzer.`
+        : isEnglish
+          ? "Build configuration loaded into Bottleneck Analyzer."
+          : "Konfigurasi rakitan dari Preset Builder berhasil dimuat untuk analisis bottleneck.",
+    );
+  }, [catalog, isEnglish]);
 
   const selectedCpu =
     catalog.cpus.find((c) => c.id === selection.cpuId) ?? CURATED_BOTTLENECK_CATALOG.cpus[0];
@@ -712,6 +752,108 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
     });
   };
 
+  const handleSavePreset = async () => {
+    if (savingPreset) return;
+    setSavingPreset(true);
+    setSaveFeedback(null);
+    try {
+      let uid = null;
+      if (isSupabaseAuthConfigured) {
+        const client = getSupabaseBrowserClient();
+        const { data } = await client.auth.getUser();
+        uid = data?.user?.id ?? null;
+      }
+      if (!uid) {
+        setSaveFeedback({
+          tone: "auth",
+          text: isEnglish
+            ? "Sign in to save this rig configuration to your Profile presets."
+            : "Masuk akun untuk menyimpan konfigurasi ini ke Preset Profil Anda.",
+        });
+        return;
+      }
+
+      const presetName = `${selectedCpu.name} + ${selectedGpu.name}`.slice(0, 90);
+      const partsList = [
+        ["CPU", selectedCpu.name, selectedCpu.priceIdr],
+        ["GPU", selectedGpu.name, selectedGpu.priceIdr],
+        ...(selectedRam ? [["RAM", selectedRam.name, selectedRam.priceIdr]] : []),
+        ...(selectedMobo ? [["Motherboard", selectedMobo.name, selectedMobo.priceIdr]] : []),
+        ...(selectedPsu ? [["PSU", selectedPsu.name, selectedPsu.priceIdr]] : []),
+      ];
+
+      await saveUserPreset({
+        userId: uid,
+        name: presetName,
+        role: "b2c",
+        parts: partsList,
+        qty: 1,
+        unitTotal: result.totalSelectedPriceIdr,
+      });
+
+      setSaveFeedback({
+        tone: "live",
+        text: isEnglish
+          ? `Saved "${presetName}" to your Profile presets.`
+          : `Preset "${presetName}" tersimpan ke daftar Preset Profil.`,
+      });
+    } catch (err) {
+      setSaveFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : isEnglish ? "Failed to save preset." : "Gagal menyimpan preset.",
+      });
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+
+  const handleToggleCommunityComposer = () => {
+    if (communityOpen) {
+      setCommunityOpen(false);
+      return;
+    }
+    const defaultTitle = isEnglish
+      ? `Bottleneck Check: ${selectedCpu.name} + ${selectedGpu.name} (${localizedScenarioLabel})`
+      : `Uji Keseimbangan: ${selectedCpu.name} + ${selectedGpu.name} (${localizedScenarioLabel})`;
+    const defaultBody = isEnglish
+      ? `Tested ${selectedCpu.name} + ${selectedGpu.name} under ${localizedScenarioLabel}: ${result.bottleneckPct.toFixed(1)}% delta (${localizedStatusBadge}), peak system draw ${result.psuHeadroom.estimatedWattage} W (recommended ${result.psuHeadroom.recommendedPsuWatts} W PSU). Open to build advice! #ViciTechBuild`
+      : `Menguji kombinasi ${selectedCpu.name} + ${selectedGpu.name} di skenario ${localizedScenarioLabel}: selisih beban ${result.bottleneckPct.toFixed(1)}% (${localizedStatusBadge}), estimasi daya ${result.psuHeadroom.estimatedWattage} W (saran PSU ${result.psuHeadroom.recommendedPsuWatts} W). Silakan beri masukan atau uji di Toolkit! #ViciTechBuild`;
+    setCommunityTitle(defaultTitle.slice(0, 140));
+    setCommunityBody(defaultBody);
+    setCommunityResult(null);
+    setCommunityOpen(true);
+  };
+
+  const handlePublishToCommunity = async (event) => {
+    event.preventDefault();
+    if (communityPublishing) return;
+    setCommunityPublishing(true);
+    setCommunityResult(null);
+
+    const hardwareSpecs = {
+      cpu: selectedCpu.name,
+      gpu: selectedGpu.name,
+      ...(selectedRam ? { ram: selectedRam.name } : {}),
+      ...(selectedMobo ? { motherboard: selectedMobo.name } : {}),
+      ...(selectedPsu ? { psu: selectedPsu.name } : {}),
+      power_draw: `${result.psuHeadroom.estimatedWattage} W (Rec ≥ ${result.psuHeadroom.recommendedPsuWatts} W)`,
+      ...(result.totalSelectedPriceIdr > 0 ? { cost: result.totalSelectedPriceIdr } : {}),
+    };
+
+    const res = await publishToolkitBuildToCommunity(
+      {
+        title: communityTitle,
+        body: communityBody,
+        hardwareSpecs,
+        tags: ["ViciTechBuild", "BottleneckCheck"],
+        category: "build_showcase",
+      },
+      isEnglish,
+    );
+    setCommunityResult(res);
+    setCommunityPublishing(false);
+  };
+
   const handleAskViciAi = () => {
     const prompt = [
       `Halo ViciTech AI, tolong evaluasi hasil analisis bottleneck rakitan PC saya berikut ini:`,
@@ -802,15 +944,39 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
         </header>
 
         {catalogNotice && (
-          <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+          <p role="status" className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/15 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-300">
             {catalogNotice}
           </p>
         )}
 
+        {loadedFromPost && (
+          <div
+            role="status"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-accent-primary/35 bg-accent-subtle px-4 py-3 text-xs text-primary sm:text-sm"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <Sparkles className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
+              <p className="min-w-0 truncate font-medium">
+                <span className="font-semibold text-accent-cta">
+                  {isEnglish ? "Loaded from Community:" : "Dimuat dari Komunitas:"}
+                </span>{" "}
+                <span>{loadedFromPost.title}</span>
+              </p>
+            </div>
+            <Link
+              href={loadedFromPost.href}
+              className={`inline-flex min-h-10 items-center gap-1 rounded-lg border border-default bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:bg-subtle ${focusRing}`}
+            >
+              <span>{isEnglish ? "Back to Post" : "Lihat Postingan"}</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-accent-cta" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+
         {/* Scenario Selector Pills */}
         <section
-          aria-label="Pilih skenario resolusi dan beban kerja"
-          className="mt-7 rounded-xl border border-default bg-surface p-3.5 shadow-sm"
+          aria-label={isEnglish ? "Choose resolution and workload scenario" : "Pilih skenario resolusi dan beban kerja"}
+          className="mt-6 rounded-xl border border-default bg-surface p-3.5 shadow-sm"
         >
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Target Skenario">
             {BOTTLENECK_SCENARIOS.map((scenarioId) => {
@@ -832,13 +998,15 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                       : "border border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
                   }`}
                 >
-                  {meta.label}
+                  {bn.scenarioLabels[scenarioId] ?? meta.label}
                 </button>
               );
             })}
           </div>
           <p className="mt-2.5 text-xs leading-relaxed text-secondary">
-            {result.scenario.description}
+            {isEnglish
+              ? SCENARIO_DESC_EN[selection.scenario] ?? result.scenario.description
+              : result.scenario.description}
           </p>
         </section>
 
@@ -968,17 +1136,17 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
               <div
                 role="status"
                 aria-live="polite"
-                className="vt-pop flex items-start justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900"
+                className="vt-pop flex items-start justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
               >
                 <span className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" strokeWidth={1.75} aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" strokeWidth={1.75} aria-hidden="true" />
                   <span>{actionNote}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setActionNote("")}
                   aria-label="Tutup notifikasi penyeimbangan"
-                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -986,20 +1154,172 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
             )}
 
             <div className="flex items-center justify-between border-t border-default pt-4 text-sm">
-              <span className="text-secondary">Estimasi Harga Komponen</span>
-              <span className="text-base font-semibold text-primary">
+              <span className="text-secondary">
+                {isEnglish ? "Est. Component Cost" : "Estimasi Harga Komponen"}
+              </span>
+              <span className="font-mono text-base font-semibold tabular-nums text-primary">
                 <AnimatedNumber value={result.totalSelectedPriceIdr} format="currency" />
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleSendToPreset}
-              className={`vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-cta-hover ${focusRing}`}
-            >
-              <span>Kirim ke Preset Builder</span>
-              <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleSendToPreset}
+                className={`vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-cta-hover ${focusRing}`}
+              >
+                <span>{isEnglish ? "Send to Preset Builder" : "Kirim ke Preset Builder"}</span>
+                <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={savingPreset}
+                  onClick={() => void handleSavePreset()}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-3 py-2 text-xs font-semibold text-primary hover:border-accent-primary/40 hover:bg-subtle disabled:opacity-60 ${focusRing}`}
+                >
+                  {savingPreset ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin text-accent-primary" aria-hidden="true" />
+                  ) : (
+                    <Bookmark className="h-4 w-4 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span>{isEnglish ? "Save Preset" : "Simpan Preset"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-expanded={communityOpen}
+                  onClick={handleToggleCommunityComposer}
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${focusRing} ${
+                    communityOpen
+                      ? "border-accent-primary bg-accent-subtle text-accent-cta"
+                      : "border-accent-primary/35 bg-accent-subtle text-accent-cta hover:bg-accent-primary/15"
+                  }`}
+                >
+                  <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{isEnglish ? "Share to Community" : "Bagikan ke Komunitas"}</span>
+                </button>
+              </div>
+
+              {saveFeedback && (
+                <div
+                  role="status"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs ${
+                    saveFeedback.tone === "live"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-primary"
+                      : "border-default bg-canvas text-secondary"
+                  }`}
+                >
+                  <span>{saveFeedback.text}</span>
+                  {(saveFeedback.tone === "live" || saveFeedback.tone === "auth") && (
+                    <Link
+                      href={saveFeedback.tone === "auth" ? "/login" : "/profile"}
+                      className="font-semibold text-accent-cta hover:underline"
+                    >
+                      {saveFeedback.tone === "auth"
+                        ? isEnglish
+                          ? "Sign In"
+                          : "Masuk"
+                        : isEnglish
+                          ? "View in Profile"
+                          : "Lihat di Profil"}
+                    </Link>
+                  )}
+                </div>
+              )}
+
+              {communityOpen && (
+                <form
+                  onSubmit={(e) => void handlePublishToCommunity(e)}
+                  className="space-y-2 rounded-xl border border-default bg-canvas p-3"
+                >
+                  <div>
+                    <label htmlFor="bn-share-title" className="mb-1 block text-[11px] font-semibold text-secondary">
+                      {isEnglish ? "Post Title" : "Judul Postingan"}
+                    </label>
+                    <input
+                      id="bn-share-title"
+                      type="text"
+                      required
+                      maxLength={180}
+                      value={communityTitle}
+                      onChange={(e) => setCommunityTitle(e.target.value)}
+                      className={`vt-form-control min-h-11 w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bn-share-body" className="mb-1 block text-[11px] font-semibold text-secondary">
+                      {isEnglish ? "Summary Notes" : "Ringkasan Analisis"}
+                    </label>
+                    <textarea
+                      id="bn-share-body"
+                      rows={2}
+                      required
+                      maxLength={2000}
+                      value={communityBody}
+                      onChange={(e) => setCommunityBody(e.target.value)}
+                      className={`vt-form-control w-full rounded-lg border border-default bg-surface px-3 py-2 text-xs text-primary ${focusRing}`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={communityPublishing || !communityTitle.trim() || !communityBody.trim()}
+                    className={`vt-btn-tactile inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-white hover:bg-accent-cta-hover disabled:opacity-50 ${focusRing}`}
+                  >
+                    {communityPublishing ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {communityPublishing
+                        ? isEnglish
+                          ? "Publishing…"
+                          : "Menerbitkan…"
+                        : isEnglish
+                          ? "Publish Build Check"
+                          : "Terbitkan ke Komunitas"}
+                    </span>
+                  </button>
+
+                  {communityResult && (
+                    <div
+                      role="status"
+                      className={`rounded-lg border p-2.5 text-xs ${
+                        communityResult.ok
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-primary"
+                          : "border-amber-500/35 bg-amber-500/10 text-primary"
+                      }`}
+                    >
+                      {communityResult.ok ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-status-live">
+                            {isEnglish ? "Published to Community!" : "Berhasil terbit ke Komunitas!"}
+                          </span>
+                          <Link
+                            href={communityResult.href}
+                            className="inline-flex items-center gap-1 font-semibold text-accent-cta hover:underline"
+                          >
+                            <span>{isEnglish ? "Open Post" : "Buka Postingan"}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>{communityResult.error}</span>
+                          {communityResult.requiresAuth && (
+                            <Link href="/login" className="font-semibold text-accent-cta hover:underline">
+                              {isEnglish ? "Sign In" : "Masuk"}
+                            </Link>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
+              )}
+            </div>
           </section>
 
           {/* Right Panel: Telemetry Output */}
@@ -1088,17 +1408,17 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                 <div
                   role="status"
                   aria-live="polite"
-                  className="vt-pop mt-3 inline-flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900"
+                  className="vt-pop mt-3 inline-flex w-full items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={2} aria-hidden="true" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300" strokeWidth={2} aria-hidden="true" />
                     <span className="break-words">{shareStatus}</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setShareStatus("")}
                     aria-label={bn.closeShareNoticeAria}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1114,13 +1434,19 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default pb-3">
                 <div>
                   <h2 id="scenario-bench-heading" className="tracking-tight font-sans text-lg font-bold text-primary">
-                    Simulasi Performa Nyata · {result.scenario.label}
+                    {isEnglish
+                      ? `Simulated Performance · ${localizedScenarioLabel}`
+                      : `Simulasi Performa Nyata · ${localizedScenarioLabel}`}
                   </h2>
                   <p className="mt-0.5 text-xs text-secondary">
-                    Kisaran performa pada 4 judul/aplikasi populer sesuai skenario yang dipilih.
+                    {isEnglish
+                      ? "Indicative workload range across 4 representative titles/apps for this scenario."
+                      : "Kisaran performa pada 4 judul/aplikasi populer sesuai skenario yang dipilih."}
                   </p>
                 </div>
-                <span className="vt-badge-simulated">Estimasi Simulasi</span>
+                <span className="vt-badge-simulated">
+                  {isEnglish ? "Simulation Estimate" : "Estimasi Simulasi"}
+                </span>
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1146,12 +1472,12 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             item.tierLabel === "Sangat Lancar"
-                              ? "bg-emerald-50 text-emerald-800"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                               : item.tierLabel === "Lancar"
                                 ? "bg-accent-subtle text-accent-cta"
                                 : item.tierLabel === "Cukup"
-                                  ? "bg-amber-50 text-amber-800"
-                                  : "bg-rose-50 text-rose-700"
+                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                           }`}
                         >
                           {item.tierLabel}
@@ -1276,10 +1602,10 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                           : XCircle;
                     const iconTone =
                       check.status === "pass"
-                        ? "text-emerald-700"
+                        ? "text-emerald-700 dark:text-emerald-300"
                         : check.status === "warn"
-                          ? "text-amber-700"
-                          : "text-red-700";
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-rose-700 dark:text-rose-300";
 
                     return (
                       <li key={check.id} className="flex items-start gap-2.5 py-2.5 text-xs">
@@ -1333,7 +1659,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                               Ganti {suggestion.targetKind === "cpu" ? "CPU" : "GPU"} ke {suggestion.candidateName}
                             </p>
                             {partMatch.matched ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 <Store className="h-3 w-3" aria-hidden="true" />
                                 {partMatch.badge}
                               </span>
@@ -1346,7 +1672,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                           <p className="mt-1 text-xs leading-relaxed text-secondary">
                             {suggestion.reason}
                           </p>
-                          <p className="mt-1.5 font-mono text-xs font-medium text-accent-cta">
+                          <p className="mt-1.5 font-mono text-xs font-medium tabular-nums text-accent-cta">
                             Bottleneck {suggestion.currentBottleneckPct.toFixed(1)}% -&gt;{" "}
                             {suggestion.projectedBottleneckPct.toFixed(1)}% (Turun{" "}
                             {suggestion.improvementPct.toFixed(1)}%) · Selisih{" "}
@@ -1360,7 +1686,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                             <Link
                               href={partMatch.href}
                               aria-label={`Beli ${suggestion.candidateName} di ViciTech Market`}
-                              className={`vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-emerald-300 bg-surface px-3.5 py-2 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-50 ${focusRing}`}
+                              className={`vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-surface px-3.5 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/10 dark:text-emerald-300 ${focusRing}`}
                             >
                               <Store className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                               <span>{partMatch.ctaLabel}</span>
@@ -1417,7 +1743,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
               </div>
             </section>
 
-            {/* Collapsible Methodology & Formula */}
+            {/* Collapsible Methodology, Live Assumptions & Honest Disclaimer */}
             <section className="rounded-xl border border-default bg-surface">
               <button
                 type="button"
@@ -1426,9 +1752,11 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                 className={`vt-motion-press flex min-h-11 w-full items-center justify-between gap-3 px-5 py-4 text-left ${focusRing}`}
               >
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="vt-badge-simulated">Model Simulasi ViciTech</span>
+                  <span className="vt-badge-simulated">
+                    {isEnglish ? "ViciTech Simulation Model" : "Model Simulasi ViciTech"}
+                  </span>
                   <span className="font-sans text-base font-semibold text-primary">
-                    Metodologi &amp; Rumus
+                    {isEnglish ? "Methodology & Live Assumptions" : "Metodologi & Asumsi Langsung"}
                   </span>
                 </div>
                 <ChevronDown
@@ -1440,27 +1768,77 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                 />
               </button>
               {showMethodology && (
-                <div className="space-y-2.5 border-t border-default px-5 py-4 text-xs leading-relaxed text-secondary sm:text-sm">
-                  <p>
-                    1. <strong className="text-primary">Skor Efektif &amp; Bottleneck:</strong> Skor CPU dikalikan bobot skenario (misalnya{" "}
-                    <span className="font-mono text-primary">0.85x</span> CPU /{" "}
-                    <span className="font-mono text-primary">1.15x</span> GPU di 1080p Kompetitif, atau{" "}
-                    <span className="font-mono text-primary">1.12x</span> CPU /{" "}
-                    <span className="font-mono text-primary">0.95x</span> GPU di 4K Ultra) serta faktor kapasitas RAM dan VRAM. Persentase dihitung dari{" "}
-                    <span className="font-mono text-primary">(1 - min(CPU, GPU) / max(CPU, GPU)) x 100%</span>.
-                  </p>
-                  <p>
-                    2. <strong className="text-primary">Estimasi Watt &amp; Headroom PSU:</strong> Beban puncak sistem dihitung via{" "}
-                    <span className="font-mono text-primary">TDP CPU + TDP GPU + 90 W</span> (board, drive, kipas), lalu kapasitas PSU yang disarankan dibulatkan ke kelipatan{" "}
-                    <span className="font-mono text-primary">50 W</span> terdekat dari{" "}
-                    <span className="font-mono text-primary">Estimasi Beban x 1.35</span> (margin aman 35% untuk lonjakan transien).
-                  </p>
-                  <p>
-                    3. <strong className="text-primary">Ambang Status PSU:</strong> Beban{" "}
-                    <span className="font-mono">&lt;= 75%</span> = Aman/Optimal,{" "}
-                    <span className="font-mono">76–89%</span> = Mepet,{" "}
-                    <span className="font-mono">&gt;= 90%</span> = Tidak Disarankan / Kurang Daya.
-                  </p>
+                <div className="space-y-3 border-t border-default px-5 py-4 text-xs leading-relaxed text-secondary sm:text-sm">
+                  <dl className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-lg border border-default bg-canvas p-3">
+                      <dt className="text-[11px] font-medium text-secondary">
+                        {isEnglish ? "CPU Effective Score" : "Skor Efektif CPU"}
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-primary sm:text-sm">
+                        {result.cpuEffectiveScore} (×{result.assumptions.cpuMultiplier} · RAM ×{result.assumptions.ramFactor})
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-default bg-canvas p-3">
+                      <dt className="text-[11px] font-medium text-secondary">
+                        {isEnglish ? "GPU Effective Score" : "Skor Efektif GPU"}
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-primary sm:text-sm">
+                        {result.gpuEffectiveScore} (×{result.assumptions.gpuMultiplier} · VRAM ×{result.assumptions.vramFactor})
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-default bg-canvas p-3">
+                      <dt className="text-[11px] font-medium text-secondary">
+                        {isEnglish ? "Peak System Draw" : "Estimasi Beban Puncak"}
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-primary sm:text-sm">
+                        {selectedCpu.tdpWatts} W + {selectedGpu.tdpWatts} W + {result.assumptions.systemOverheadWatts} W ={" "}
+                        {result.psuHeadroom.estimatedWattage} W
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-default bg-canvas p-3">
+                      <dt className="text-[11px] font-medium text-secondary">
+                        {isEnglish ? "Recommended PSU Target" : "Target Aman PSU (+35%)"}
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-accent-cta sm:text-sm">
+                        {result.psuHeadroom.estimatedWattage} W × {result.assumptions.psuSafetyFactor} →{" "}
+                        {result.psuHeadroom.recommendedPsuWatts} W
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {isEnglish ? (
+                    <>
+                      <p>
+                        1. <strong className="text-primary">Effective Score &amp; Delta:</strong> CPU and GPU tiers are weighted by scenario multipliers plus RAM dual-channel and VRAM modifiers. Bottleneck delta is{" "}
+                        <span className="font-mono text-primary">(1 - min(CPU, GPU) / max(CPU, GPU)) × 100%</span>.
+                      </p>
+                      <p>
+                        2. <strong className="text-primary">PSU Headroom Thresholds:</strong> Load{" "}
+                        <span className="font-mono">&le; 75%</span> = Safe,{" "}
+                        <span className="font-mono">76–89%</span> = Tight Margin,{" "}
+                        <span className="font-mono">&ge; 90%</span> = Insufficient Headroom.
+                      </p>
+                      <p className="rounded-lg border border-default bg-canvas px-3 py-2 text-[11px] text-secondary">
+                        <strong>Simulation Disclaimer:</strong> Scores and FPS bands are deterministic synthetic models calibrated to reference hardware tiers. Real-world results vary by game patch, background apps, thermal throttling, and power limits.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        1. <strong className="text-primary">Skor Efektif &amp; Bottleneck:</strong> Skor CPU dan GPU dikalikan bobot skenario serta faktor RAM dual-channel dan VRAM. Persentase dihitung dari{" "}
+                        <span className="font-mono text-primary">(1 - min(CPU, GPU) / max(CPU, GPU)) × 100%</span>.
+                      </p>
+                      <p>
+                        2. <strong className="text-primary">Ambang Status PSU:</strong> Beban{" "}
+                        <span className="font-mono">&le; 75%</span> = Aman/Optimal,{" "}
+                        <span className="font-mono">76–89%</span> = Mepet,{" "}
+                        <span className="font-mono">&ge; 90%</span> = Tidak Disarankan / Kurang Daya.
+                      </p>
+                      <p className="rounded-lg border border-default bg-canvas px-3 py-2 text-[11px] text-secondary">
+                        <strong>Catatan Simulasi:</strong> Seluruh angka merupakan model kalkulasi simulasi referensi berbasis kelas komponen. Performa aktual dapat berbeda tergantung patch aplikasi, suhu ruang, pendinginan, dan power limit BIOS.
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
             </section>

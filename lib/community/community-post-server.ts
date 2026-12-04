@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ProductRow } from '@/lib/admin/products-validation';
+import { listMarketProducts } from '@/lib/market/products';
+import { matchPartToMarket } from '@/lib/part-matcher';
+import type { PartCategory } from '@/lib/part-matcher';
+import { extractPartnerAttribution } from '@/lib/partners/partner-commerce';
 import { resolveProfileVisualStyleFromRow } from '@/lib/profile/profile-visual-style-service';
 import { createClient } from '@/lib/supabase/server';
+import { mapSpecLabelToSlotKey } from '@/lib/toolkit/build-handoff';
 import {
   COMMUNITY_UUID_RE,
   getSampleCommunityPostBundle,
@@ -11,6 +17,7 @@ import type {
   CommunityAuthorSnapshot,
   CommunityCommentDetail,
   CommunityPostDetail,
+  CommunityRelatedMarketItem,
   CommunityRelatedPostItem,
   CommunityRoleId,
 } from './community-posts';
@@ -39,8 +46,138 @@ export interface LoadedCommunityPostDetail {
   readonly author: CommunityAuthorSnapshot;
   readonly comments: readonly CommunityCommentDetail[];
   readonly relatedPosts: readonly CommunityRelatedPostItem[];
+  readonly relatedMarketItems: readonly CommunityRelatedMarketItem[];
   readonly viewerLiked: boolean;
   readonly viewerUserId: string | null;
+}
+
+const MARKET_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'dan',
+  'yang',
+  'untuk',
+  'dari',
+  'dengan',
+  'ini',
+  'itu',
+  'bisa',
+  'atau',
+  'bulan',
+  'minggu',
+  'harga',
+  'review',
+  'build',
+  'setup',
+  'rakitan',
+  'komunitas',
+  'vicitech',
+  'diskusi',
+  'tanya',
+]);
+
+function toRelatedMarketEntry(
+  product: ProductRow,
+  href: string,
+  matchedLabel: string | null,
+): CommunityRelatedMarketItem {
+  const imageFromGallery = Array.isArray(product.images)
+    ? product.images.find((url) => typeof url === 'string' && url.trim().length > 0) ?? null
+    : null;
+  const fallbackImage =
+    typeof product.image_url === 'string' && product.image_url.trim().length > 0
+      ? product.image_url.trim()
+      : null;
+  const partnerMeta = extractPartnerAttribution(product);
+
+  return {
+    id: product.id,
+    title: product.title,
+    category: String(product.category ?? 'component'),
+    price: Math.max(0, Number(product.price) || 0),
+    stockStatus: String(product.stock_status ?? 'ready'),
+    href,
+    imageUrl: imageFromGallery ?? fallbackImage,
+    matchedLabel,
+    partnerName: partnerMeta.isPartnerListing && partnerMeta.partnerName ? partnerMeta.partnerName : null,
+  };
+}
+
+function findRelatedMarketItems(
+  post: CommunityPostDetail,
+  products: readonly ProductRow[],
+): readonly CommunityRelatedMarketItem[] {
+  if (!Array.isArray(products) || products.length === 0) return [];
+
+  const productById = new Map<string, ProductRow>();
+  for (const prod of products) {
+    if (prod?.id) productById.set(prod.id, prod);
+  }
+
+  const results: CommunityRelatedMarketItem[] = [];
+  const seenIds = new Set<string>();
+  const MAX_ITEMS = 4;
+
+  // Pass 1: match structured specs directly against Market catalog
+  for (const [label, value] of post.specs) {
+    if (results.length >= MAX_ITEMS) break;
+    if (!value || !value.trim()) continue;
+    const slotKey = mapSpecLabelToSlotKey(label);
+    if (!slotKey) continue;
+    const matchResult = matchPartToMarket(value, slotKey as PartCategory, products);
+    if (!matchResult.matched || seenIds.has(matchResult.productId)) continue;
+    const matchedProduct = productById.get(matchResult.productId);
+    if (!matchedProduct) continue;
+    seenIds.add(matchedProduct.id);
+    results.push(toRelatedMarketEntry(matchedProduct, matchResult.href, label));
+  }
+
+  if (results.length >= MAX_ITEMS) return results;
+
+  // Pass 2: token fallback from tags + title + non-slot specs (e.g., laptop/device models)
+  const specValuesText = post.specs.map(([, val]) => val).join(' ');
+  const rawTokens = `${post.tags.join(' ')} ${post.title} ${specValuesText}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length >= 3 && !MARKET_STOP_WORDS.has(token));
+  const uniqueTokens = [...new Set(rawTokens)].slice(0, 12);
+  if (uniqueTokens.length === 0) return results;
+
+  const scored: { readonly product: ProductRow; readonly score: number }[] = [];
+  for (const product of products) {
+    if (!product?.id || seenIds.has(product.id)) continue;
+    const stock = String(product.stock_status ?? 'ready').toLowerCase();
+    if (stock === 'sold_out' || stock === 'out_of_stock') continue;
+    const haystack = `${product.title} ${product.slug ?? ''} ${JSON.stringify(product.specs ?? {})}`.toLowerCase();
+    let score = 0;
+    for (const token of uniqueTokens) {
+      if (haystack.includes(token)) {
+        score += /\d/.test(token) ? 4 : 2;
+      }
+    }
+    if (score >= 4) {
+      scored.push({ product, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  for (const item of scored) {
+    if (results.length >= MAX_ITEMS) break;
+    seenIds.add(item.product.id);
+    const identifier = item.product.slug || item.product.id;
+    results.push(
+      toRelatedMarketEntry(
+        item.product,
+        `/market/${encodeURIComponent(identifier)}`,
+        null,
+      ),
+    );
+  }
+
+  return results;
 }
 
 // ── Helpers ──
@@ -187,7 +324,7 @@ export async function getCommunityPostDetailById(
 
   const sampleBundle = getSampleCommunityPostBundle(decoded);
   if (sampleBundle) {
-    const sampleSiblings = ['p1', 'p3', 'p6', 'p9']
+    const sampleSiblings = ['p1', 'p3', 'p4', 'p6', 'p9']
       .filter((id) => id !== sampleBundle.post.id)
       .map((id) => getSampleCommunityPostBundle(id))
       .filter((item): item is NonNullable<typeof item> => Boolean(item))
@@ -198,12 +335,17 @@ export async function getCommunityPostDetailById(
         likes: item.post.likes,
         createdAt: item.post.createdAt,
       }));
+    const marketResult = await listMarketProducts(60).catch(() => ({
+      products: [] as readonly ProductRow[],
+      error: null,
+    }));
 
     return {
       post: sampleBundle.post,
       author: sampleBundle.author,
       comments: sampleBundle.comments,
       relatedPosts: sampleSiblings,
+      relatedMarketItems: findRelatedMarketItems(sampleBundle.post, marketResult.products),
       viewerLiked: false,
       viewerUserId: null,
     };
@@ -243,7 +385,7 @@ export async function getCommunityPostDetailById(
     const post = mapDatabaseRowToCommunityPost(postRow);
     const rawDbCategory = typeof postRow.category === 'string' ? postRow.category : 'general';
 
-    const [commentsPrimaryRes, likeRes, relatedRes] = await Promise.all([
+    const [commentsPrimaryRes, likeRes, relatedRes, marketRes] = await Promise.all([
       db
         .from('community_comments')
         .select('id, post_id, user_id, content, gif_url, created_at')
@@ -265,6 +407,10 @@ export async function getCommunityPostDetailById(
         .eq('category', rawDbCategory)
         .order('created_at', { ascending: false })
         .limit(3),
+      listMarketProducts(60).catch(() => ({
+        products: [] as readonly ProductRow[],
+        error: null,
+      })),
     ]);
 
     let commentsData: readonly unknown[] | null = commentsPrimaryRes.data;
@@ -330,6 +476,7 @@ export async function getCommunityPostDetailById(
       author,
       comments,
       relatedPosts,
+      relatedMarketItems: findRelatedMarketItems(post, marketRes.products),
       viewerLiked: Boolean(!likeRes.error && likeRes.data),
       viewerUserId,
     };
