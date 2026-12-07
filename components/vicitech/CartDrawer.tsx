@@ -7,6 +7,7 @@ import { Minus, Package, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { MarketCartItem } from '@/context/CheckoutContext';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 
 interface CartDrawerProps {
@@ -91,11 +92,11 @@ export function CartDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
-        className="vt-panel-enter flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col border-l border-default bg-canvas text-primary shadow-floating"
+        className="vt-panel-enter flex h-[100dvh] max-h-[100dvh] w-full max-w-md flex-col rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas text-primary shadow-[4px_4px_0px_var(--border-pixel)]"
       >
-        <header className="flex items-center justify-between gap-3 border-b border-default bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
+        <header className="flex items-center justify-between gap-3 border-b-2 border-[var(--border-pixel)] bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-default bg-canvas text-accent-primary">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas text-accent-primary">
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -107,7 +108,7 @@ export function CartDrawer({
                   {isEnglish ? 'Shopping Cart' : 'Keranjang Belanja'}
                 </h2>
                 {totalItems > 0 && (
-                  <span key={`cart-total-${totalItems}`} className="vt-motion-pop rounded-full bg-accent-subtle px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-accent-primary">
+                  <span key={`cart-total-${totalItems}`} className="vt-motion-pop rounded-[2px] border border-[var(--border-pixel)] bg-accent-subtle px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-accent-primary">
                     {totalItems}
                   </span>
                 )}
@@ -125,7 +126,7 @@ export function CartDrawer({
               <button
                 type="button"
                 onClick={onClearCart}
-                className={`min-h-11 rounded-lg px-2.5 text-xs font-medium text-secondary transition-colors hover:bg-subtle hover:text-status-danger sm:min-h-9 ${focusRing}`}
+                className={`min-h-11 rounded-[2px] px-2.5 text-xs font-medium text-secondary transition-colors hover:bg-subtle hover:text-status-danger sm:min-h-9 ${focusRing}`}
               >
                 {isEnglish ? 'Clear' : 'Kosongkan'}
               </button>
@@ -134,12 +135,14 @@ export function CartDrawer({
               type="button"
               onClick={onClose}
               aria-label={isEnglish ? 'Close shopping cart' : 'Tutup keranjang belanja'}
-              className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-default bg-canvas text-primary transition-colors hover:bg-subtle ${focusRing}`}
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas text-primary transition-colors hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] ${focusRing}`}
             >
               <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
         </header>
+
+        <LiveCableConnector pulseOnHover className="px-4 pt-2" />
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {items.length === 0 ? (
@@ -347,7 +350,7 @@ export function CartDrawer({
             <button
               type="button"
               onClick={onCheckout}
-              className={`vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-primary px-5 py-3 text-sm font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] ${focusRing}`}
+              className={`vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-primary px-5 py-3 text-sm font-semibold text-white shadow-[3px_3px_0px_var(--border-pixel)] transition-all duration-200 ease-smooth hover:bg-accent-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${focusRing}`}
             >
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{isEnglish ? 'Proceed to Checkout' : 'Lanjut ke Pembayaran'}</span>

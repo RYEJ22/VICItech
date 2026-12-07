@@ -8,6 +8,8 @@ import {
   AlertTriangle, ChevronDown,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
+import { PixelGearAccent } from "@/components/ui/PixelGearAccent";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { COMMUNITY_UUID_RE, resolveCommunityPostHref } from "@/lib/community/community-posts";
 import { saveUserPreset } from "@/lib/supabase";
@@ -1383,6 +1385,7 @@ export default function PresetBuilder({
       <div className="mx-auto max-w-7xl px-4 pb-36 pt-6 sm:px-6 sm:pt-10 lg:px-8 lg:pb-24">
         <div className="flex flex-wrap items-center gap-2">
           <span className="vt-badge-sample">{pb.badge}</span>
+          <PixelGearAccent count={2} size="sm" active variant="inline" />
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-cta">
             {pb.eyebrow}
           </span>
@@ -1395,10 +1398,16 @@ export default function PresetBuilder({
           {pb.desc}
         </p>
 
+        <LiveCableConnector
+          pulseOnHover
+          label={isEnglish ? "BUILD PIPELINE · HOVER FOR SURGE" : "ALUR RAKIT · HOVER UNTUK PULSA"}
+          className="mt-4"
+        />
+
         {/* Filter Anggaran Cepat + Tombol Custom Build */}
         <section
           aria-label="Filter anggaran dan mode rakit custom"
-          className="mt-5 rounded-xl border border-default bg-surface p-4 shadow-sm sm:mt-7 sm:p-5"
+          className="mt-4 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-4 shadow-[3px_3px_0px_var(--border-pixel)] sm:mt-5 sm:p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1417,7 +1426,7 @@ export default function PresetBuilder({
               <button
                 type="button"
                 onClick={applyBudgetPreset}
-                className={`vt-motion-press vt-btn-tactile inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-subtle px-3.5 py-2 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 ${focusRing}`}
+                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-subtle px-3.5 py-2 text-xs font-semibold text-accent-cta hover:bg-accent-primary/15 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${focusRing}`}
               >
                 <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>Pilihkan Preset Terbaik</span>
@@ -1426,10 +1435,10 @@ export default function PresetBuilder({
                 type="button"
                 onClick={startCustomBuild}
                 aria-pressed={presetId === "custom"}
-                className={`vt-motion-press vt-btn-tactile inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-smooth active:scale-[0.98] ${focusRing} ${
+                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 px-3.5 py-2 text-xs font-semibold transition-all duration-200 ease-smooth active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${focusRing} ${
                   presetId === "custom"
-                    ? "border-accent-primary bg-accent-primary text-white"
-                    : "border-default bg-canvas text-primary hover:border-strong hover:bg-subtle"
+                    ? "border-[var(--border-pixel)] bg-accent-primary text-white"
+                    : "border-[var(--border-pixel)] bg-canvas text-primary hover:border-strong hover:bg-subtle"
                 }`}
               >
                 <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />

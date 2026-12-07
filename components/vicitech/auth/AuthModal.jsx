@@ -351,9 +351,9 @@ export default function AuthModal({ open, user, onClose, onNotify, onNavigate })
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-default bg-surface text-primary shadow-2xl shadow-black/25"
+        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-primary shadow-[4px_4px_0px_var(--border-pixel)]"
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-default bg-canvas p-5 sm:p-6">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b-2 border-[var(--border-pixel)] bg-canvas p-5 sm:p-6">
           <div className="min-w-0">
             <h2 id="auth-title" className="tracking-tight font-sans text-xl font-bold text-primary [text-wrap:balance] sm:text-2xl">
               {step === "verify-otp" ? "Verify your email" : mode === "sign-in" ? "Welcome back to ViciTech" : "Create your ViciTech account"}
@@ -371,7 +371,7 @@ export default function AuthModal({ open, user, onClose, onNotify, onNavigate })
             onClick={onClose}
             disabled={isSubmitting || isResetting}
             aria-label="Close sign-in dialog"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-secondary transition hover:bg-subtle hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:opacity-50"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-secondary transition hover:bg-subtle hover:text-primary active:translate-x-[2px] active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:opacity-50"
           >
             <X className="h-5 w-5" strokeWidth={1.75} />
           </button>
@@ -392,7 +392,7 @@ export default function AuthModal({ open, user, onClose, onNotify, onNavigate })
             type="button"
             onClick={signInWithGitHub}
             disabled={isSubmitting || isResetting || !configured}
-            className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-default bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
+            className="vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Github className="h-4 w-4" strokeWidth={1.75} />}
             Continue with GitHub
@@ -402,7 +402,7 @@ export default function AuthModal({ open, user, onClose, onNotify, onNavigate })
             type="button"
             onClick={signInWithGoogle}
             disabled={isSubmitting || isResetting || !configured}
-            className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-default bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
+            className="vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
             Continue with Google
@@ -415,9 +415,9 @@ export default function AuthModal({ open, user, onClose, onNotify, onNavigate })
           </div></>}
 
           {step === "credentials" && (mode === "sign-in" || mode === "sign-up") && (
-            <div className="flex gap-1 rounded-lg border border-default bg-canvas p-1 text-xs sm:text-sm">
-              <button type="button" onClick={() => { setAuthMethod("password"); setMessage(""); }} className={`min-h-11 flex-1 rounded-md px-2 font-medium transition ${authMethod === "password" ? "bg-surface text-primary shadow-sm" : "text-secondary hover:text-primary"}`}>Email + password</button>
-              <button type="button" onClick={() => { setAuthMethod("otp"); setMessage(""); }} className={`min-h-11 flex-1 rounded-md px-2 font-medium transition ${authMethod === "otp" ? "bg-surface text-primary shadow-sm" : "text-secondary hover:text-primary"}`}>Sign in with 8-digit OTP code</button>
+            <div className="flex gap-1 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas p-1 text-xs sm:text-sm">
+              <button type="button" onClick={() => { setAuthMethod("password"); setMessage(""); }} className={`min-h-11 flex-1 rounded-[2px] px-2 font-medium transition ${authMethod === "password" ? "border border-[var(--border-pixel)] bg-surface text-primary shadow-[2px_2px_0px_var(--border-pixel)]" : "text-secondary hover:text-primary"}`}>Email + password</button>
+              <button type="button" onClick={() => { setAuthMethod("otp"); setMessage(""); }} className={`min-h-11 flex-1 rounded-[2px] px-2 font-medium transition ${authMethod === "otp" ? "border border-[var(--border-pixel)] bg-surface text-primary shadow-[2px_2px_0px_var(--border-pixel)]" : "text-secondary hover:text-primary"}`}>Sign in with 8-digit OTP code</button>
             </div>
           )}
 

@@ -55,22 +55,22 @@
 :global(html[data-theme='dark']) .track {
   width: 46px;
   height: 26px;
-  border-radius: 0;
+  border-radius: 2px;
   border-width: 2px;
-  background-color: #07090d;
-  border-color: #414b60;
-  box-shadow: inset 2px 2px 0 #000000;
+  background-color: #0e1015;
+  border-color: #2e3440;
+  box-shadow: inset 2px 2px 0 #07080b;
 }
 
 :global(html[data-theme='dark']) .switchControl[aria-checked='true'] .track {
-  background-color: #e11d48;
-  border-color: #f43f5e;
+  background-color: #f97316;
+  border-color: #fdba74;
 }
 
 :global(html[data-theme='dark']) .thumb {
-  border-radius: 0;
+  border-radius: 2px;
   background-color: #f8fafc;
-  box-shadow: 2px 2px 0 #000000;
+  box-shadow: 2px 2px 0 #07080b;
 }
 
 :global(html[data-theme='dark']) .switchControl:active:not(:disabled) .thumb {

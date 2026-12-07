@@ -9,6 +9,7 @@ import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
 import { HeroSlider } from './hero-slider';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
+import { PixelGearAccent } from '@/components/ui/PixelGearAccent';
 import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
 import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
 import styles from './hero.module.css';
@@ -103,21 +104,30 @@ export function Hero({
             </div>
 
             <div className={`min-w-0 lg:col-span-5 ${styles.stagger3}`}>
-              <PixelArtArtwork
-                lightSrc="/images/pixel/hero-bench-day.png"
-                darkSrc="/images/pixel/hero-bench-night.png"
-                width={960}
-                height={540}
-                priority
-                alt={
-                  isEnglish
-                    ? 'ViciTech Hybrid IoT QC Bench Lab with ESP32 sensor rig, gooseneck IR probe, and thermal diagnostic monitor'
-                    : 'Bench Lab Hybrid IoT QC ViciTech dengan rig sensor ESP32, probe IR gooseneck, dan monitor diagnostik termal'
-                }
-                caption="BENCH LAB · HYBRID IOT QC RIG"
-                badgeLabel={isEnglish ? 'IoT Verified Rig' : 'Rig IoT Terverifikasi'}
-                badgeVariant="live"
-              />
+              <div className="relative">
+                <PixelGearAccent
+                  count={3}
+                  size="sm"
+                  active
+                  variant="corner"
+                  className="absolute -right-2 -top-2 z-20"
+                />
+                <PixelArtArtwork
+                  lightSrc="/images/pixel/hero-bench-day.png"
+                  darkSrc="/images/pixel/hero-bench-night.png"
+                  width={960}
+                  height={540}
+                  priority
+                  alt={
+                    isEnglish
+                      ? 'ViciTech Hybrid IoT QC Bench Lab with ESP32 sensor rig, gooseneck IR probe, and thermal diagnostic monitor'
+                      : 'Bench Lab Hybrid IoT QC ViciTech dengan rig sensor ESP32, probe IR gooseneck, dan monitor diagnostik termal'
+                  }
+                  caption="BENCH LAB · HYBRID IOT QC RIG"
+                  badgeLabel={isEnglish ? 'IoT Verified Rig' : 'Rig IoT Terverifikasi'}
+                  badgeVariant="live"
+                />
+              </div>
               <LiveCableConnector
                 pulseOnHover
                 label={isEnglish ? 'ESP32 POWER BUS · HOVER FOR SURGE' : 'BUS DAYA ESP32 · HOVER UNTUK PULSA'}
@@ -142,9 +152,9 @@ export function Hero({
                 <li key={meta.href}>
                   <Link
                     href={meta.href}
-                    className="group flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-3 py-2.5 transition-all duration-200 ease-smooth hover:border-default hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                    className="group flex min-h-11 items-center gap-3 rounded-[2px] border-2 border-default bg-surface px-3 py-2.5 shadow-[3px_3px_0px_var(--border-pixel)] transition-all duration-200 ease-smooth hover:border-accent-primary hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
                   >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-subtle text-accent-primary transition-colors group-hover:bg-accent-primary group-hover:text-white">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[2px] border border-default bg-accent-subtle text-accent-primary transition-colors group-hover:bg-accent-primary group-hover:text-white">
                       <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">

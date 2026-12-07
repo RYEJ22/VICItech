@@ -90,7 +90,7 @@ function CalloutCard({
 }): ReactElement {
   const content = (
     <div className="flex items-start gap-3">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-subtle text-accent-primary">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[2px] border border-default bg-subtle text-accent-primary">
         <CalloutIcon iconKey={item.iconKey} className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
@@ -104,7 +104,7 @@ function CalloutCard({
   );
 
   const sharedClasses =
-    'block min-h-11 w-full rounded-xl border border-default bg-surface p-4 text-left shadow-sm transition-colors hover:border-accent-primary/50 hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
+    'block min-h-11 w-full rounded-[2px] border-2 border-default bg-surface p-4 text-left shadow-[3px_3px_0px_var(--border-pixel)] transition-all hover:border-accent-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
 
   if (onNavigate) {
     return (
@@ -254,6 +254,11 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
         </RevealOnScroll>
 
         {/* Interactive Stacked Step Deck (00:14–00:21) + Editorial Pillar List (00:22–00:27) */}
+        <LiveCableConnector
+          pulseOnHover
+          label="TOOLKIT -> IOT QC -> MARKET PIPELINE"
+        />
+
         <RevealOnScroll>
           <EditorialShowcaseSteps
             steps={WORKFLOW_STEP_CARDS}

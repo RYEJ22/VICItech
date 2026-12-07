@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
+import { PixelGearAccent } from "@/components/ui/PixelGearAccent";
 import { RevealOnScroll } from "@/components/ui/RevealOnScroll";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import {
@@ -706,7 +708,7 @@ function Composer({
       id="community-composer"
       ref={sectionRef}
       aria-labelledby="composer-title"
-      className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-2xl border border-default bg-surface p-4 shadow-sm sm:p-6"
+      className="box-border w-full max-w-full min-w-0 scroll-mt-24 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-4 shadow-[3px_3px_0px_var(--border-pixel)] sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="composer-title" className="tracking-tight flex min-w-0 items-start gap-2 font-sans text-lg font-bold leading-snug text-primary sm:items-center sm:text-xl">
@@ -3071,6 +3073,7 @@ export default function CommunityHub() {
             <span className={isSampleFallback ? "vt-badge-sample" : "vt-badge-live"}>
               {isSampleFallback ? com.sampleBadge : com.liveBadge}
             </span>
+            <PixelGearAccent count={2} size="sm" active={!isSampleFallback} variant="inline" />
             <span className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-cta">
               {com.eyebrow}
             </span>
@@ -3085,7 +3088,7 @@ export default function CommunityHub() {
             <button
               type="button"
               onClick={() => handleFocusComposer()}
-              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-full bg-accent-cta px-4 py-2 text-xs font-semibold text-white shadow-card transition hover:bg-accent-cta-hover sm:px-5 sm:py-2.5 sm:text-sm ${focusRing}`}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-4 py-2 text-xs font-semibold text-white shadow-[3px_3px_0px_var(--border-pixel)] transition hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:px-5 sm:py-2.5 sm:text-sm ${focusRing}`}
             >
               <PenSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{com.createPostBtn}</span>
@@ -3098,10 +3101,10 @@ export default function CommunityHub() {
                 setSearchMode("posts");
                 setFormatFilter((prev) => (prev === "saved" ? "all" : "saved"));
               }}
-              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition sm:text-sm ${focusRing} ${
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 px-4 py-2 text-xs font-semibold shadow-[2px_2px_0px_var(--border-pixel)] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:text-sm ${focusRing} ${
                 formatFilter === "saved"
                   ? "border-accent-primary bg-accent-subtle text-accent-cta"
-                  : "border-default bg-surface text-primary hover:border-accent-primary/40 hover:bg-subtle"
+                  : "border-[var(--border-pixel)] bg-surface text-primary hover:border-accent-primary hover:bg-subtle"
               }`}
             >
               <Bookmark
@@ -3118,7 +3121,7 @@ export default function CommunityHub() {
             <button
               type="button"
               onClick={handleJumpToFeed}
-              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-full border border-default bg-surface px-4 py-2 text-xs font-medium text-secondary transition hover:border-strong hover:text-primary sm:text-sm ${focusRing}`}
+              className={`vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface px-4 py-2 text-xs font-medium text-secondary shadow-[2px_2px_0px_var(--border-pixel)] transition hover:border-accent-primary hover:text-primary active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:text-sm ${focusRing}`}
             >
               <MessageSquare className="h-4 w-4 shrink-0 text-accent-cta" aria-hidden="true" />
               <span>{isEnglish ? "Jump to Feed" : "Ke Feed"}</span>
@@ -3126,7 +3129,14 @@ export default function CommunityHub() {
           </div>
         </header>
 
-        <div className="mt-4 grid w-full max-w-full min-w-0 grid-cols-1 gap-4 sm:mt-8 sm:gap-6 lg:grid-cols-3">
+        <LiveCableConnector
+          pulseOnHover
+          active={!isSampleFallback}
+          label={isEnglish ? "COMMUNITY BENCH SYNC" : "SINKRONISASI BENCH KOMUNITAS"}
+          className="my-4"
+        />
+
+        <div className="mt-2 grid w-full max-w-full min-w-0 grid-cols-1 gap-4 sm:mt-4 sm:gap-6 lg:grid-cols-3">
           <div className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-5 lg:col-span-2">
             <Composer
               onPublish={publish}

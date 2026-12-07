@@ -305,9 +305,9 @@ export default function CheckoutModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="checkout-title"
-        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-default bg-surface text-primary shadow-2xl"
+        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-primary shadow-[4px_4px_0px_var(--border-pixel)]"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-default p-5 sm:p-6">
+        <header className="flex items-start justify-between gap-4 border-b-2 border-[var(--border-pixel)] p-5 sm:p-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-accent-cta">
               Checkout Aman
@@ -321,7 +321,7 @@ export default function CheckoutModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup checkout"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-default bg-subtle text-primary transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle text-primary transition hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
           >
             <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -478,20 +478,20 @@ export default function CheckoutModal({
           )}
         </div>
 
-        <footer className="space-y-2.5 border-t border-default bg-surface p-5 sm:p-6">
+        <footer className="space-y-2.5 border-t-2 border-[var(--border-pixel)] bg-surface p-5 sm:p-6">
           {confirmedOrder ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Link
                 href="/profile?tab=orders"
                 onClick={onClose}
-                className="vt-motion-press vt-btn-tactile flex min-h-11 flex-1 items-center justify-center rounded-lg border border-default bg-canvas px-4 py-3 text-sm font-semibold text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-tactile flex min-h-11 flex-1 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-4 py-3 text-sm font-semibold text-primary transition hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 Lihat Riwayat Pesanan
               </Link>
               <button
                 type="button"
                 onClick={onClose}
-                className="vt-motion-press vt-btn-tactile flex min-h-11 flex-1 items-center justify-center rounded-lg bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-tactile flex min-h-11 flex-1 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 Selesai
               </button>
@@ -505,7 +505,7 @@ export default function CheckoutModal({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-wait disabled:opacity-60"
+              className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-wait disabled:opacity-60"
             >
               {isSubmitting ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -524,7 +524,7 @@ export default function CheckoutModal({
               <button
                 type="button"
                 onClick={goToEmailLogin}
-                className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-4 py-3 text-sm font-semibold text-white transition hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <Mail className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Masuk / Daftar dengan Email</span>
@@ -533,7 +533,7 @@ export default function CheckoutModal({
                 type="button"
                 onClick={signInWithGitHub}
                 disabled={!isSupabaseConfigured}
-                className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-default bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
+                className="vt-motion-press vt-btn-tactile flex min-h-11 w-full items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Github className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Lanjutkan dengan GitHub</span>

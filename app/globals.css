@@ -196,7 +196,8 @@ html:not([data-pixel-intensity='subtle']) article.bg-surface.border,
 html:not([data-pixel-intensity='subtle']) div.bg-surface.border.shadow-sm,
 html:not([data-pixel-intensity='subtle']) div.bg-surface.border.shadow-card,
 html:not([data-pixel-intensity='subtle']) aside.bg-surface.border,
-html:not([data-pixel-intensity='subtle']) [role='dialog'] {
+html:not([data-pixel-intensity='subtle']) [role='dialog'],
+html:not([data-pixel-intensity='subtle']) aside[role='dialog'] {
   border-width: 2px;
   border-color: var(--border-pixel);
   box-shadow: var(--vt-pixel-shadow);
@@ -350,6 +351,7 @@ html:not([data-pixel-intensity='subtle']) textarea {
   background-color: var(--accent-primary);
   color: var(--accent-foreground);
   border: 2px solid var(--border-pixel);
+  border-radius: 2px;
   box-shadow: var(--vt-pixel-shadow);
 }
 .vt-btn-primary:hover:not(:disabled) {
@@ -367,6 +369,7 @@ html:not([data-pixel-intensity='subtle']) textarea {
   background-color: var(--bg-surface);
   color: var(--text-primary);
   border: 2px solid var(--border-pixel);
+  border-radius: 2px;
   box-shadow: var(--vt-pixel-shadow-sm);
 }
 .vt-btn-ghost:hover:not(:disabled) {
@@ -672,6 +675,10 @@ html:not([data-pixel-intensity='subtle']) textarea {
 }
 
 .vt-btn-tactile {
+  border-width: 2px;
+  border-color: var(--border-pixel);
+  border-radius: 2px;
+  box-shadow: var(--vt-pixel-shadow-sm);
   transition:
     transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -679,24 +686,27 @@ html:not([data-pixel-intensity='subtle']) textarea {
     opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .vt-btn-tactile:hover:not(:disabled) {
-  transform: translateY(-0.125rem);
-  box-shadow: 0 8px 18px -13px rgb(234 88 12 / 0.55);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--vt-pixel-shadow);
 }
 .vt-btn-tactile:active:not(:disabled) {
-  transform: translateY(0) scale(0.96);
+  transform: translate(2px, 2px);
   box-shadow: none;
 }
 
 .vt-card-interactive {
+  border: 2px solid var(--border-pixel);
+  border-radius: 2px;
+  box-shadow: var(--vt-pixel-shadow);
   transition:
     transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .vt-card-interactive:hover {
-  transform: translateY(-0.375rem);
-  border-color: color-mix(in srgb, #f97316 50%, var(--border-default));
-  box-shadow: 0 16px 30px -18px rgb(249 115 22 / 0.32), 0 8px 16px -12px rgb(249 115 22 / 0.1);
+  transform: translate(-1px, -1px);
+  border-color: var(--accent-primary);
+  box-shadow: var(--vt-pixel-shadow-hover);
 }
 .vt-card-interactive:active {
   transform: translateY(0) scale(0.96);

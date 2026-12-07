@@ -1,26 +1,30 @@
 .meterPanel {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 2px solid var(--border-pixel, #18181b);
+  border-radius: 2px;
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(20, 20, 22, 0.04), 0 4px 12px -4px rgba(20, 20, 22, 0.06);
+  box-shadow: 3px 3px 0px #18181b;
 }
 
 .meterSummaryBox {
   background-color: var(--bg-canvas);
-  border: 1px solid var(--border-default);
+  border: 2px solid var(--border-pixel, #18181b);
+  border-radius: 2px;
 }
 
 .psuCard,
 .compatCard {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 2px solid var(--border-pixel, #18181b);
+  border-radius: 2px;
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(20, 20, 22, 0.04), 0 4px 12px -4px rgba(20, 20, 22, 0.06);
+  box-shadow: 3px 3px 0px #18181b;
 }
 
 .psuStatBox {
   background-color: var(--bg-subtle);
-  border: 1px solid var(--border-default);
+  border: 2px solid var(--border-pixel, #18181b);
+  border-radius: 2px;
 }
 
 .psuSegEmpty {
@@ -78,15 +82,15 @@
   height: 0.625rem;
   width: 100%;
   overflow: hidden;
-  border-radius: 9999px;
+  border-radius: 2px;
   background-color: var(--bg-subtle);
-  border: 1px solid var(--border-default);
+  border: 2px solid var(--border-pixel, #18181b);
 }
 
 .barFill {
   height: 100%;
   width: 100%;
-  border-radius: 9999px;
+  border-radius: 2px;
   transform-origin: left center;
   transition: transform var(--vt-motion-reveal) var(--vt-motion-ease);
 }
@@ -146,15 +150,16 @@
 }
 
 :global(html[data-theme='dark']) .meterPanel {
-  background-color: #0d1016;
-  border: 2px solid #2a303c;
+  background-color: #161922;
+  border: 2px solid #2e3440;
+  border-radius: 2px;
   color: #f8fafc;
-  box-shadow: 4px 4px 0 #000000;
+  box-shadow: 3px 3px 0px #07080b;
   background-image:
-    linear-gradient(#e11d48, #e11d48),
-    linear-gradient(#e11d48, #e11d48),
-    linear-gradient(#e11d48, #e11d48),
-    linear-gradient(#e11d48, #e11d48);
+    linear-gradient(#f97316, #f97316),
+    linear-gradient(#f97316, #f97316),
+    linear-gradient(#f97316, #f97316),
+    linear-gradient(#f97316, #f97316);
   background-size: 4px 4px;
   background-repeat: no-repeat;
   background-position:
@@ -165,30 +170,33 @@
 }
 
 :global(html[data-theme='dark']) .meterSummaryBox {
-  background-color: #151923;
-  border: 2px solid #2a303c;
+  background-color: #0e1015;
+  border: 2px solid #2e3440;
+  border-radius: 2px;
 }
 
 :global(html[data-theme='dark']) .psuCard,
 :global(html[data-theme='dark']) .compatCard {
-  background-color: #12151c;
-  border: 2px solid #2a303c;
+  background-color: #161922;
+  border: 2px solid #2e3440;
+  border-radius: 2px;
   color: #f8fafc;
-  box-shadow: 4px 4px 0 #000000;
+  box-shadow: 3px 3px 0px #07080b;
 }
 
 :global(html[data-theme='dark']) .psuStatBox {
-  background-color: #181c26;
-  border: 1.5px solid #2a303c;
+  background-color: #0e1015;
+  border: 1.5px solid #2e3440;
+  border-radius: 2px;
 }
 
 :global(html[data-theme='dark']) .psuSegEmpty {
-  background-color: #181c26;
-  border: 1px solid #2a303c;
+  background-color: #161922;
+  border: 1px solid #2e3440;
 }
 
 :global(html[data-theme='dark']) .psuSegSafe {
-  background-color: #10b981;
+  background-color: #16a34a;
 }
 
 :global(html[data-theme='dark']) .psuSegTight {
@@ -196,7 +204,7 @@
 }
 
 :global(html[data-theme='dark']) .psuSegInsufficient {
-  background-color: #e11d48;
+  background-color: #dc2626;
 }
 
 :global(html[data-theme='dark']) .psuSegIdle {
@@ -204,40 +212,40 @@
 }
 
 :global(html[data-theme='dark']) .gaugeTrack {
-  stroke: #2a303c;
+  stroke: #2e3440;
 }
 
 :global(html[data-theme='dark']) .gaugeArcOptimal {
-  stroke: #34d399;
+  stroke: #16a34a;
 }
 
 :global(html[data-theme='dark']) .gaugeArcWarning {
-  stroke: #fbbf24;
+  stroke: #f97316;
 }
 
 :global(html[data-theme='dark']) .gaugeArcHigh {
-  stroke: #f43f5e;
+  stroke: #dc2626;
 }
 
 :global(html[data-theme='dark']) .barFillLimiter {
-  background-color: #e11d48;
+  background-color: #f97316;
 }
 
 :global(html[data-theme='dark']) .barFillBalanced {
-  background-color: #10b981;
+  background-color: #16a34a;
 }
 
 :global(html[data-theme='dark']) .limiterBadge {
-  background-color: rgba(225, 29, 72, 0.16);
-  border: 1.5px solid #e11d48;
-  color: #fb7185;
+  background-color: rgba(249, 115, 22, 0.16);
+  border: 1.5px solid #f97316;
+  color: #fdba74;
 }
 
 :global(html[data-theme='dark']) .barTrack {
-  border-radius: 0px;
-  border: 2px solid #2a303c;
-  background-color: #07090d;
-  box-shadow: inset 2px 2px 0 #000000;
+  border-radius: 2px;
+  border: 2px solid #2e3440;
+  background-color: #0e1015;
+  box-shadow: inset 2px 2px 0 #07080b;
 }
 
 :global(html[data-theme='dark']) .barTrack::after {
@@ -248,12 +256,12 @@
   background-image: repeating-linear-gradient(
     90deg,
     transparent 0 8px,
-    rgba(9, 9, 11, 0.72) 8px 10px
+    rgba(14, 16, 21, 0.72) 8px 10px
   );
 }
 
 :global(html[data-theme='dark']) .barFill {
-  border-radius: 0px;
+  border-radius: 2px;
 }
 
 :global(html[data-theme='dark'][data-pixel-intensity='subtle']) .meterPanel,
@@ -283,20 +291,20 @@
 :global(html[data-theme='dark'][data-high-contrast='true']) .meterPanel,
 :global(html[data-theme='dark'][data-high-contrast='true']) .psuCard,
 :global(html[data-theme='dark'][data-high-contrast='true']) .compatCard {
-  background-color: #0b0e14;
+  background-color: #0e1015;
   border: 2px solid #ffffff;
-  box-shadow: var(--hc-shadow-card, 4px 4px 0px #e11d48);
+  box-shadow: var(--hc-shadow-card, 3px 3px 0px #f97316);
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .meterSummaryBox,
 :global(html[data-theme='dark'][data-high-contrast='true']) .psuStatBox {
-  background-color: #0b0e14;
+  background-color: #0e1015;
   border: 2px solid #ffffff;
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .barTrack {
   border: 2px solid #ffffff;
-  background-color: #000000;
+  background-color: #07080b;
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .psuSegEmpty {
@@ -304,10 +312,10 @@
 }
 
 :global(html[data-theme='dark'][data-high-contrast='true']) .limiterBadge {
-  background-color: #0b0e14;
-  border: 2px solid #fb7185;
-  color: #fb7185;
-  box-shadow: var(--hc-shadow-badge, 2px 2px 0px #e11d48);
+  background-color: #0e1015;
+  border: 2px solid #fdba74;
+  color: #fdba74;
+  box-shadow: var(--hc-shadow-badge, 2px 2px 0px #f97316);
 }
 
 @keyframes analyzerRubyBeamSpin {
@@ -341,12 +349,12 @@
       from var(--vt-beam-angle),
       rgba(255, 255, 255, 0.45) 0deg,
       rgba(255, 255, 255, 0.22) 215deg,
-      #e11d48 265deg,
-      #f43f5e 298deg,
-      #fda4af 320deg,
+      #ea580c 265deg,
+      #f97316 298deg,
+      #fdba74 320deg,
       #ffffff 332deg,
-      #f43f5e 346deg,
-      #e11d48 354deg,
+      #f97316 346deg,
+      #ea580c 354deg,
       rgba(255, 255, 255, 0.45) 360deg
     );
     -webkit-mask:
@@ -364,7 +372,7 @@
   :global(html[data-theme='dark'][data-high-contrast='true'][data-reduced-motion='true']) .psuCard::before,
   :global(html[data-theme='dark'][data-high-contrast='true'][data-reduced-motion='true']) .compatCard::before {
     animation: none !important;
-    background: linear-gradient(135deg, #fda4af 0%, #f43f5e 38%, #e11d48 72%, #fb7185 100%);
+    background: linear-gradient(135deg, #fdba74 0%, #f97316 38%, #ea580c 72%, #fb923c 100%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -372,7 +380,7 @@
     :global(html[data-theme='dark'][data-high-contrast='true']) .psuCard::before,
     :global(html[data-theme='dark'][data-high-contrast='true']) .compatCard::before {
       animation: none !important;
-      background: linear-gradient(135deg, #fda4af 0%, #f43f5e 38%, #e11d48 72%, #fb7185 100%);
+      background: linear-gradient(135deg, #fdba74 0%, #f97316 38%, #ea580c 72%, #fb923c 100%);
     }
   }
 }

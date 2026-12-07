@@ -30,6 +30,8 @@ import {
   Zap,
 } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
+import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
+import { PixelGearAccent } from "@/components/ui/PixelGearAccent";
 import { openAiConsultation } from "@/lib/ai/open-ai-consultation";
 import { resolveCommunityPostHref } from "@/lib/community/community-posts";
 import { listHardwareComponents } from "@/lib/hardware/components";
@@ -115,7 +117,7 @@ const SCENARIO_DESC_EN = {
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
-const selectClass = `vt-form-control min-h-11 w-full rounded-lg border border-default bg-canvas px-3 py-2.5 text-sm text-primary ${focusRing}`;
+const selectClass = `vt-form-control min-h-11 w-full rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-3 py-2.5 text-sm text-primary ${focusRing}`;
 
 const RING_RADIUS = 56;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -480,6 +482,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
   const [actionNote, setActionNote] = useState("");
   const [shareStatus, setShareStatus] = useState("");
   const [isGeneratingCard, setIsGeneratingCard] = useState(false);
+  const [isRecalculating, setIsRecalculating] = useState(false);
   const [showMethodology, setShowMethodology] = useState(false);
   const [loadedFromPost, setLoadedFromPost] = useState(null);
   const [savingPreset, setSavingPreset] = useState(false);
@@ -496,6 +499,12 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
     const timer = window.setTimeout(() => setShareStatus(""), 3200);
     return () => window.clearTimeout(timer);
   }, [shareStatus]);
+
+  useEffect(() => {
+    setIsRecalculating(true);
+    const timer = window.setTimeout(() => setIsRecalculating(false), 650);
+    return () => window.clearTimeout(timer);
+  }, [selection]);
 
   useEffect(() => {
     let active = true;
@@ -930,6 +939,12 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
         <header className="max-w-3xl">
           <div className="flex flex-wrap items-center gap-2">
             <span className="vt-badge-simulated">{bn.badge}</span>
+            <PixelGearAccent
+              count={2}
+              size="sm"
+              active={isRecalculating || isGeneratingCard || Boolean(result)}
+              variant="inline"
+            />
             <span className="text-xs font-medium text-secondary">
               {bn.eyebrow}
             </span>
@@ -976,7 +991,7 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
         {/* Scenario Selector Pills */}
         <section
           aria-label={isEnglish ? "Choose resolution and workload scenario" : "Pilih skenario resolusi dan beban kerja"}
-          className="mt-6 rounded-xl border border-default bg-surface p-3.5 shadow-sm"
+          className="mt-6 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-3.5 shadow-[3px_3px_0px_var(--border-pixel)]"
         >
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Target Skenario">
             {BOTTLENECK_SCENARIOS.map((scenarioId) => {
@@ -992,10 +1007,10 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
                     setSelection((prev) => ({ ...prev, scenario: scenarioId }));
                     setActionNote("");
                   }}
-                  className={`vt-btn-tactile min-h-11 rounded-full px-4 py-2 text-xs font-semibold sm:text-sm ${focusRing} ${
+                  className={`vt-btn-tactile min-h-11 rounded-[2px] px-4 py-2 text-xs font-semibold sm:text-sm ${focusRing} ${
                     isSelected
                       ? "bg-accent-cta text-white hover:bg-accent-cta-hover"
-                      : "border border-default bg-canvas text-secondary hover:bg-subtle hover:text-primary"
+                      : "border-2 border-[var(--border-pixel)] bg-canvas text-secondary hover:bg-subtle hover:text-primary"
                   }`}
                 >
                   {bn.scenarioLabels[scenarioId] ?? meta.label}
@@ -1010,11 +1025,18 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
           </p>
         </section>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-12">
+        <LiveCableConnector
+          active={isRecalculating || isGeneratingCard}
+          pulseOnHover
+          label={isEnglish ? "HARDWARE BUS · LIVE TELEMETRY" : "BUS HARDWARE · KALKULASI LANGSUNG"}
+          className="my-4"
+        />
+
+        <div className="mt-2 grid gap-6 lg:grid-cols-12">
           {/* Left Panel: Hardware Inputs */}
           <section
             aria-labelledby="pairing-heading"
-            className="space-y-4 rounded-xl border border-default bg-surface p-5 shadow-sm lg:sticky lg:top-24 lg:col-span-5 lg:self-start"
+            className="space-y-4 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-5 shadow-[3px_3px_0px_var(--border-pixel)] lg:sticky lg:top-24 lg:col-span-5 lg:self-start"
           >
             <div className="flex items-center justify-between gap-2 border-b border-default pb-3">
               <h2 id="pairing-heading" className="tracking-tight font-sans text-xl font-bold text-primary">
@@ -1324,22 +1346,31 @@ export default function BottleneckAnalyzer({ onSwapToPreset, marketProducts = []
 
           {/* Right Panel: Telemetry Output */}
           <div className="space-y-6 lg:col-span-7">
-            {/* Bottleneck Meter Result Card (Light Mode Ceramic Surface / Dark Mode Obsidian Ruby Pixel UI) */}
+            {/* Bottleneck Meter Result Card */}
             <section
               aria-labelledby="gauge-heading"
-              className={`min-w-0 rounded-2xl p-4 sm:p-6 ${styles.meterPanel}`}
+              className={`min-w-0 rounded-[2px] p-4 sm:p-6 ${styles.meterPanel}`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default pb-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-default pb-3.5">
                 <h2 id="gauge-heading" className="tracking-tight flex min-w-0 items-center gap-2 font-sans text-lg font-bold text-primary sm:text-xl">
                   <Activity className="h-5 w-5 shrink-0 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
                   <span className="break-words">{bn.meterTitlePrefix}: {localizedScenarioLabel}</span>
                 </h2>
-                <span className="font-mono text-xs tabular-nums text-secondary">
-                  {localizedProjected.label}:{" "}
-                  <strong className="text-primary">
-                    <AnimatedNumber value={result.projectedMetricValue} format="number" /> {localizedProjected.unit}
-                  </strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <PixelGearAccent
+                    count={2}
+                    size="sm"
+                    active={isRecalculating || isGeneratingCard || Boolean(result)}
+                    variant="badge"
+                    label="CALC ENGINE"
+                  />
+                  <span className="font-mono text-xs tabular-nums text-secondary">
+                    {localizedProjected.label}:{" "}
+                    <strong className="text-primary">
+                      <AnimatedNumber value={result.projectedMetricValue} format="number" /> {localizedProjected.unit}
+                    </strong>
+                  </span>
+                </div>
               </div>
 
               <div className="mt-5 grid items-center gap-6 md:grid-cols-12">
