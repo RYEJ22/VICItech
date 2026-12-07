@@ -106,12 +106,12 @@ export function MarketProductCard({
   return (
     <RevealOnScroll
       as="article"
-      className={`vt-card-lift group flex h-full flex-col overflow-hidden rounded-xl border border-default bg-surface shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none ${className}`}
+      className={`vt-card-lift group flex h-full flex-col overflow-hidden rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface shadow-[3px_3px_0px_var(--border-pixel)] transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-accent-primary hover:shadow-[4px_4px_0px_var(--border-pixel)] motion-reduce:transition-none motion-reduce:hover:transform-none ${className}`}
     >
       <Link
         href={href}
         onClick={handleOpenLocalPartnerDetail}
-        className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden border-b border-default bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-primary/60 sm:aspect-[4/3]"
+        className="relative block aspect-[16/10] w-full shrink-0 overflow-hidden border-b-2 border-[var(--border-pixel)] bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-primary/60 sm:aspect-[4/3]"
       >
         <MarketProductImage
           src={primaryImage}
@@ -204,7 +204,7 @@ export function MarketProductCard({
               <li
                 key={spec.id}
                 title={`${spec.label}: ${spec.value}`}
-                className="inline-flex max-w-full items-center gap-1 rounded-md border border-default bg-canvas px-2 py-1 text-[11px]"
+                className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-[var(--border-pixel)] bg-canvas px-2 py-1 text-[11px]"
               >
                 <span className="shrink-0 font-medium text-secondary">{spec.label.split(' ')[0]}:</span>
                 <span className="truncate font-mono font-semibold tabular-nums text-primary">{spec.value}</span>
@@ -214,7 +214,7 @@ export function MarketProductCard({
         )}
 
         {/* Bottom-aligned Price & Action Footer */}
-        <div className="mt-auto space-y-2.5 border-t border-default pt-3">
+        <div className="mt-auto space-y-2.5 border-t-2 border-default pt-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-secondary">
@@ -228,7 +228,7 @@ export function MarketProductCard({
               <button
                 type="button"
                 onClick={() => onOpenDatasheet(product)}
-                className="vt-motion-press inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-default bg-subtle px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-strong hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                className="vt-motion-press vt-btn-ghost inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:border-accent-primary hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
               >
                 <FileText className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
                 <span>{isEnglish ? 'Specs' : 'Datasheet'}</span>
@@ -250,7 +250,7 @@ export function MarketProductCard({
                     ? `${product.title} is out of stock`
                     : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-ghost vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-[2px] px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               {justAdded ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-status-live" strokeWidth={2} aria-hidden="true" />
@@ -285,7 +285,7 @@ export function MarketProductCard({
                     ? `${product.title} is out of stock`
                     : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-primary vt-btn-tactile inline-flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary vt-btn-tactile inline-flex min-h-11 items-center justify-center rounded-[2px] px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <span>
                 {!stockMeta.isAvailable

@@ -10,9 +10,11 @@ import {
   Layers,
   RotateCcw,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Sliders,
   Store,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -20,6 +22,7 @@ import type { ReactElement } from 'react';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
+import { PixelGearAccent } from '@/components/ui/PixelGearAccent';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useCheckout } from '@/context/CheckoutContext';
@@ -54,7 +57,7 @@ import {
   PARTNER_LISTINGS_STORAGE_KEY,
   PARTNER_LISTINGS_UPDATED_EVENT,
   extractPartnerAttribution,
-  loadStoredPartnerListings,
+  getCombinedPartnerListings,
   partnerListingToProductRow,
 } from '@/lib/partners/partner-commerce';
 import {
@@ -163,7 +166,7 @@ export function MarketStorefront({
 
   useEffect(() => {
     const syncPartnerListings = () => {
-      setPartnerProducts(loadStoredPartnerListings().map(partnerListingToProductRow));
+      setPartnerProducts(getCombinedPartnerListings().map(partnerListingToProductRow));
     };
     syncPartnerListings();
 
@@ -396,7 +399,7 @@ export function MarketStorefront({
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-4 overflow-x-clip px-4 pb-24 pt-4 sm:space-y-6 sm:px-6 sm:pb-24 sm:pt-8 lg:px-8">
       {(onOpenLibrary || onOpenBuilder) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-surface p-3 shadow-sm sm:gap-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-3 shadow-[3px_3px_0px_var(--border-pixel)] sm:gap-4 sm:p-5">
           <p className="max-w-[70ch] text-xs leading-relaxed text-secondary sm:text-sm">
             {m.bannerSummary}
           </p>
@@ -405,7 +408,7 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={onOpenLibrary}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-default bg-subtle px-3 py-2 text-xs font-medium text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
+                className="vt-motion-press vt-btn-ghost vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle px-3 py-2 text-xs font-medium text-primary hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
               >
                 <Layers className="h-4 w-4 text-accent-hover" strokeWidth={1.75} aria-hidden="true" />
                 <span>{isEnglish ? 'Hardware Library' : 'Buka Library & Spek'}</span>
@@ -415,7 +418,7 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={onOpenBuilder}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-accent-cta px-3 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
+                className="vt-motion-press vt-btn-primary vt-btn-tactile inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-3 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:flex-initial sm:px-4 sm:text-sm"
               >
                 <Sliders className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>{isEnglish ? 'Open Preset Builder' : 'Buka Preset Builder'}</span>
@@ -429,10 +432,10 @@ export function MarketStorefront({
         <div
           role="region"
           aria-label={isEnglish ? 'Market cart summary' : 'Ringkasan keranjang Market'}
-          className="vt-pop flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-primary/35 bg-accent-subtle px-3 py-2.5 shadow-sm sm:px-4 sm:py-3"
+          className="vt-pop flex flex-wrap items-center justify-between gap-3 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-subtle px-3 py-2.5 shadow-[3px_3px_0px_var(--border-pixel)] sm:px-4 sm:py-3"
         >
           <div className="flex flex-wrap items-center gap-2.5 text-sm text-primary">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-accent-cta shadow-sm">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-accent-cta shadow-[2px_2px_0px_var(--border-pixel)]">
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <div>
@@ -456,14 +459,14 @@ export function MarketStorefront({
             <button
               type="button"
               onClick={openCart}
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-surface px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              className="vt-motion-press vt-btn-ghost vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface px-3.5 py-2 text-xs font-semibold text-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
             >
               <span>{isEnglish ? 'View Cart' : 'Lihat Keranjang'}</span>
             </button>
             <button
               type="button"
               onClick={triggerCartCheckout}
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-4 py-2 text-xs font-semibold text-accent-foreground shadow-sm hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+              className="vt-motion-press vt-btn-primary vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-cta px-4 py-2 text-xs font-semibold text-accent-foreground hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
             >
               <ShoppingCart className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{isEnglish ? 'Proceed to Checkout' : 'Lanjut Checkout'}</span>
@@ -475,15 +478,133 @@ export function MarketStorefront({
       {initialError && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-status-danger/30 bg-surface p-4 text-sm text-primary shadow-sm"
+          className="flex items-start gap-3 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-4 text-sm text-primary shadow-[3px_3px_0px_var(--border-pixel)]"
         >
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-danger" strokeWidth={1.75} aria-hidden="true" />
           <p>{initialError}</p>
         </div>
       )}
 
-      {/* Sticky Frosted-Glass Search, Filter Controls & Category Pills */}
-      <div className="vt-glass-bar sticky top-14 z-20 space-y-2.5 rounded-xl border border-default p-3 shadow-card sm:space-y-3 sm:p-4 md:top-[76px]">
+      {/* Services & Thermal QC Lab */}
+      <section
+        aria-labelledby="market-services-qc-heading"
+        className="rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface p-4 shadow-[3px_3px_0px_var(--border-pixel)] sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-default pb-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="vt-pixel-tag rounded-[2px] border border-[var(--border-pixel)] bg-accent-subtle px-2 py-0.5 text-[11px] font-semibold text-accent-hover">
+                VICITECH LAB SERVICES · IOT QC
+              </span>
+              <PixelGearAccent count={2} size="sm" active variant="inline" />
+            </div>
+            <h2
+              id="market-services-qc-heading"
+              className="mt-2 font-sans text-lg font-bold tracking-tight text-primary sm:text-xl"
+            >
+              {isEnglish ? 'Services & Thermal QC Lab' : 'Layanan Servis & Thermal QC Lab'}
+            </h2>
+          </div>
+          <Link
+            href="/qc-panel"
+            className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-3 py-2 text-xs font-semibold text-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+          >
+            <ShieldCheck className="h-4 w-4 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+            <span>{isEnglish ? 'Open QC Telemetry' : 'Buka Telemetri QC'}</span>
+          </Link>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <article className="flex flex-col gap-3 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas p-3 shadow-[2px_2px_0px_var(--border-pixel)] sm:flex-row sm:items-center">
+            <img
+              src="/images/hero/thermal-paste.jpg"
+              alt={
+                isEnglish
+                  ? 'Precision CPU/GPU thermal compound application and deep cleaning bench service'
+                  : 'Aplikasi thermal paste presisi dan pembersihan heatsink layanan ViciTech Lab'
+              }
+              width={112}
+              height={80}
+              className="h-20 w-28 shrink-0 rounded-[2px] border-2 border-[var(--border-pixel)] object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 className="font-sans text-sm font-bold text-primary">
+                  Deep Cleaning &amp; Thermal Repasting (CPU/GPU Macro QC)
+                </h3>
+                <span className="font-mono text-xs font-bold tabular-nums text-accent-cta">
+                  Rp 185.000
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
+                {isEnglish
+                  ? 'Ultrasonic heatsink cleaning, PTM7950 / MX-6 application, and pre/post ESP32 temperature log verification.'
+                  : 'Pembersihan ultrasonik heatsink, aplikasi PTM7950 / MX-6, dan verifikasi penurunan suhu sebelum & sesudah via ESP32.'}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('component');
+                    setQuery('Thermal');
+                  }}
+                  className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-[2px] px-3 py-1.5 text-xs font-semibold active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                >
+                  <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{isEnglish ? 'Filter Services & Thermal' : 'Filter Layanan & Termal'}</span>
+                </button>
+                <Link
+                  href="/qc-panel"
+                  className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface px-3 py-1.5 text-xs font-semibold text-primary active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                >
+                  <span>{isEnglish ? 'View Burn-In Log' : 'Lihat Log Suhu'}</span>
+                </Link>
+              </div>
+            </div>
+          </article>
+
+          <article className="flex flex-col gap-3 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas p-3 shadow-[2px_2px_0px_var(--border-pixel)] sm:flex-row sm:items-center">
+            <img
+              src="/images/hero/repair-tech.jpg"
+              alt={
+                isEnglish
+                  ? 'Partner technician performing 15-point motherboard and power rail IoT QC diagnostics'
+                  : 'Teknisi mitra melakukan diagnostik board dan jalur daya 15 titik Hybrid IoT QC'
+              }
+              width={112}
+              height={80}
+              className="h-20 w-28 shrink-0 rounded-[2px] border-2 border-[var(--border-pixel)] object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 className="font-sans text-sm font-bold text-primary">
+                  15-Point Hybrid IoT Burn-In &amp; Board Diagnostic
+                </h3>
+                <span className="vt-badge-simulated !px-2 !py-0.5 !text-[10px]">
+                  Simulated / Demo
+                </span>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-secondary">
+                {isEnglish
+                  ? 'Full electrical load check, NIST 800-88 wipe audit, and battery/VRM inspection before Market shipment.'
+                  : 'Uji beban daya listrik, audit sanitasi NIST 800-88, dan inspeksi VRM/baterai sebelum unit dirilis ke Market.'}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Link
+                  href="/qc-panel"
+                  className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface px-3 py-1.5 text-xs font-semibold text-primary active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-accent-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{isEnglish ? 'Inspect Serial QC' : 'Cek Serial QC'}</span>
+                </Link>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* Sticky Pixel-Editorial Search, Filter Controls & Category Pills */}
+      <div className="vt-glass-bar sticky top-14 z-20 space-y-2.5 rounded-[2px] border-2 border-[var(--border-pixel)] p-3 shadow-[3px_3px_0px_var(--border-pixel)] sm:space-y-3 sm:p-4 md:top-[76px]">
         <div className="flex flex-col gap-2 sm:gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="relative flex-1">
             <label htmlFor={searchInputId} className="sr-only">
@@ -500,7 +621,7 @@ export function MarketStorefront({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={m.searchPlaceholder}
-              className="vt-form-control min-h-10 w-full rounded-lg border border-default bg-subtle py-2 pl-10 pr-4 text-sm text-primary outline-none transition placeholder:text-secondary/75 focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20 sm:min-h-11 sm:py-2.5"
+              className="vt-form-control min-h-11 w-full rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle py-2 pl-10 pr-4 text-sm text-primary outline-none transition placeholder:text-secondary/75 focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20 sm:py-2.5"
             />
           </div>
 
@@ -508,7 +629,7 @@ export function MarketStorefront({
             <div
               role="group"
               aria-label="Filter ketersediaan stok"
-              className="grid w-full grid-cols-3 gap-1 rounded-lg border border-default bg-subtle p-1 sm:inline-flex sm:w-auto"
+              className="grid w-full grid-cols-3 gap-1 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle p-1 sm:inline-flex sm:w-auto"
             >
               {STOCK_FILTER_OPTIONS.map((option) => {
                 const active = stockFilter === option.id;
@@ -524,7 +645,7 @@ export function MarketStorefront({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setStockFilter(option.id)}
-                    className={`vt-motion-press vt-btn-tactile min-h-11 shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-9 sm:px-3 ${
+                    className={`vt-motion-press vt-btn-tactile min-h-11 shrink-0 whitespace-nowrap rounded-[2px] px-2.5 py-1.5 text-xs font-medium active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-10 sm:px-3 ${
                       active
                         ? 'bg-accent-primary font-semibold text-white'
                         : 'text-secondary hover:bg-surface hover:text-primary'
@@ -561,7 +682,7 @@ export function MarketStorefront({
                       setSortBy(value);
                     }
                   }}
-                  className="vt-form-control min-h-11 rounded-lg border border-default bg-subtle px-3 py-2 text-xs font-medium text-primary outline-none transition focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20"
+                  className="vt-form-control min-h-11 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle px-3 py-2 text-xs font-medium text-primary outline-none transition focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20"
                 >
                   <option value="newest">{m.sortNewest}</option>
                   <option value="price_asc">{m.sortPriceAsc}</option>
@@ -585,10 +706,10 @@ export function MarketStorefront({
                 role="tab"
                 aria-selected={selectedCategory === 'all'}
                 onClick={() => setSelectedCategory('all')}
-                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
+                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border-2 px-3.5 py-2 text-xs active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
                   selectedCategory === 'all'
-                    ? 'bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
-                    : 'border border-default bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
+                    ? 'border-[var(--border-pixel)] bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
+                    : 'border-[var(--border-pixel)] bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
                 }`}
               >
                 <span>{m.categoryAll}</span>
@@ -602,10 +723,10 @@ export function MarketStorefront({
                 role="tab"
                 aria-selected={selectedCategory === CAMERA_PRODUCTION_CATEGORY_ID}
                 onClick={() => setSelectedCategory(CAMERA_PRODUCTION_CATEGORY_ID)}
-                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
+                className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border-2 px-3.5 py-2 text-xs active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
                   selectedCategory === CAMERA_PRODUCTION_CATEGORY_ID
-                    ? 'bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
-                    : 'border border-default bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
+                    ? 'border-[var(--border-pixel)] bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
+                    : 'border-[var(--border-pixel)] bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
                 }`}
               >
                 <Camera className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -628,10 +749,10 @@ export function MarketStorefront({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setSelectedCategory(category)}
-                    className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
+                    className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border-2 px-3.5 py-2 text-xs active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60 sm:min-h-10 sm:gap-2 sm:px-4 ${
                       active
-                        ? 'bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
-                        : 'border border-default bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
+                        ? 'border-[var(--border-pixel)] bg-accent-cta font-semibold text-accent-foreground hover:bg-accent-cta-hover'
+                        : 'border-[var(--border-pixel)] bg-canvas font-medium text-secondary hover:bg-subtle hover:text-primary'
                     }`}
                   >
                     <span>{label}</span>
@@ -660,7 +781,7 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-xs font-semibold text-accent-cta hover:bg-accent-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1 rounded-[2px] border-2 border-[var(--border-pixel)] px-3 text-xs font-semibold text-accent-cta hover:bg-accent-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 <span>{m.reset}</span>
@@ -705,10 +826,10 @@ export function MarketStorefront({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSellerFilter(option.id)}
-                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-9 ${
+                  className={`vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 px-3 py-1.5 text-xs font-medium active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-10 ${
                     active
-                      ? 'bg-accent-primary font-semibold text-white'
-                      : 'border border-default bg-subtle text-secondary hover:bg-canvas hover:text-primary'
+                      ? 'border-[var(--border-pixel)] bg-accent-primary font-semibold text-white'
+                      : 'border-[var(--border-pixel)] bg-subtle text-secondary hover:bg-canvas hover:text-primary'
                   }`}
                 >
                   {option.icon === 'official' && (
@@ -744,7 +865,7 @@ export function MarketStorefront({
                   id={presetSelectId}
                   value={selectedPresetId}
                   onChange={(event) => setSelectedPresetId(event.target.value)}
-                  className="vt-form-control min-h-11 min-w-0 max-w-full flex-1 rounded-lg border border-default bg-subtle px-3 py-1.5 text-xs font-medium text-primary outline-none transition focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20 sm:min-h-9 sm:max-w-[260px]"
+                  className="vt-form-control min-h-11 min-w-0 max-w-full flex-1 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle px-3 py-1.5 text-xs font-medium text-primary outline-none transition focus:border-accent-primary focus:bg-surface focus:ring-2 focus:ring-accent-primary/20 sm:max-w-[260px]"
                 >
                   <option value="">
                     {isEnglish
@@ -759,7 +880,7 @@ export function MarketStorefront({
                 </select>
                 {activePreset && (
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    <span className="inline-flex items-center rounded-[2px] border border-emerald-500/30 bg-emerald-500/15 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                       {presetMatchCount} {isEnglish ? 'match' : 'cocok'}
                     </span>
                     <button
@@ -768,7 +889,7 @@ export function MarketStorefront({
                       aria-label={
                         isEnglish ? 'Clear Toolkit preset filter' : 'Hapus filter preset Toolkit'
                       }
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-default bg-surface text-secondary hover:text-primary sm:min-h-9 sm:min-w-9"
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-secondary hover:text-primary"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -778,7 +899,7 @@ export function MarketStorefront({
             ) : (
               <Link
                 href="/builder"
-                className="vt-motion-press inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-default bg-subtle px-3 py-1.5 text-xs font-medium text-secondary transition hover:border-accent-primary/50 hover:text-primary sm:min-h-9"
+                className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-subtle px-3 py-1.5 text-xs font-medium text-secondary transition hover:border-accent-primary hover:text-primary active:translate-x-[2px] active:translate-y-[2px] active:shadow-none sm:min-h-10"
               >
                 <Cpu className="h-3.5 w-3.5 text-accent-cta" strokeWidth={1.75} aria-hidden="true" />
                 <span>
@@ -812,10 +933,10 @@ export function MarketStorefront({
                   type="button"
                   aria-pressed={selectedCameraSubtype === 'all'}
                   onClick={() => setSelectedCameraSubtype('all')}
-                  className={`vt-motion-press inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 ${
+                  className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border-2 px-3 py-1.5 text-xs font-semibold transition-colors active:translate-x-[2px] active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-10 ${
                     selectedCameraSubtype === 'all'
-                      ? 'bg-accent-primary text-white'
-                      : 'border border-default bg-surface text-secondary hover:bg-subtle hover:text-primary'
+                      ? 'border-[var(--border-pixel)] bg-accent-primary text-white'
+                      : 'border-[var(--border-pixel)] bg-surface text-secondary hover:bg-subtle hover:text-primary'
                   }`}
                 >
                   <span>{m.cameraSubtypeAll}</span>
@@ -831,10 +952,10 @@ export function MarketStorefront({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedCameraSubtype(subtype)}
-                      className={`vt-motion-press inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 ${
+                      className={`vt-motion-press inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border-2 px-3 py-1.5 text-xs font-semibold transition-colors active:translate-x-[2px] active:translate-y-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 sm:min-h-10 ${
                         active
-                          ? 'bg-accent-primary text-white'
-                          : 'border border-default bg-surface text-secondary hover:bg-subtle hover:text-primary'
+                          ? 'border-[var(--border-pixel)] bg-accent-primary text-white'
+                          : 'border-[var(--border-pixel)] bg-surface text-secondary hover:bg-subtle hover:text-primary'
                       }`}
                     >
                       <span>{getCameraSubtypeLabel(subtype, language, true)}</span>
@@ -856,7 +977,7 @@ export function MarketStorefront({
 
       {/* Honest Sample Notice when viewing fallback Camera & Production items */}
       {selectedCategory === CAMERA_PRODUCTION_CATEGORY_ID && hasVisibleSampleItems && (
-        <p className="rounded-xl border border-default bg-surface px-4 py-3 text-xs leading-relaxed text-secondary shadow-sm">
+        <p className="rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface px-4 py-3 text-xs leading-relaxed text-secondary shadow-[2px_2px_0px_var(--border-pixel)]">
           {m.cameraSampleNotice}
         </p>
       )}

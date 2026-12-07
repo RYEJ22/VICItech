@@ -131,10 +131,10 @@ export function MarketDatasheetModal({
         aria-modal="true"
         aria-labelledby="market-datasheet-title"
         onClick={(event) => event.stopPropagation()}
-        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-default bg-surface shadow-floating sm:rounded-xl"
+        className="vt-dialog-enter flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface shadow-[4px_4px_0px_var(--border-pixel)]"
       >
         {/* Modal Header */}
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-default px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b-2 border-[var(--border-pixel)] px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-accent-primary">
               {categoryText}
@@ -359,12 +359,12 @@ export function MarketDatasheetModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-default bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t-2 border-[var(--border-pixel)] bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
           {!partnerAttribution.isLocalPartnerListing && (
             <Link
               href={href}
               onClick={onClose}
-              className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <ExternalLink className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{m.datasheetOpenDetail}</span>
@@ -373,7 +373,7 @@ export function MarketDatasheetModal({
           <Link
             href="/messages"
             onClick={onClose}
-            className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+            className="vt-motion-press vt-btn-ghost inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-canvas px-3 text-xs font-semibold text-primary transition-colors hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
           >
             <MessageSquare className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
             <span>{isEnglish ? 'Ask Seller' : 'Tanya Penjual'}</span>
@@ -382,7 +382,7 @@ export function MarketDatasheetModal({
             type="button"
             disabled={!stockMeta.isAvailable}
             onClick={handleAddToCart}
-            className="vt-motion-press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+            className="vt-motion-press vt-btn-primary inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[2px] border-2 border-[var(--border-pixel)] bg-accent-primary px-4 text-xs font-semibold text-white shadow-[3px_3px_0px_var(--border-pixel)] transition-colors hover:bg-accent-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
           >
             {added ? (
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />

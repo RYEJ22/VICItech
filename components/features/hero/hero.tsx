@@ -7,7 +7,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 
 import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
-import { HeroSlider } from './hero-slider';
+import { HeroPixelBackdrop } from './hero-pixel-backdrop';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 import { PixelGearAccent } from '@/components/ui/PixelGearAccent';
 import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
@@ -53,7 +53,7 @@ export function Hero({
         className={`relative isolate flex items-center overflow-hidden ${styles.hero}`}
         style={{ position: 'relative', isolation: 'isolate', overflow: 'hidden' }}
       >
-        <HeroSlider slides={slides} />
+        <HeroPixelBackdrop />
         <div
           className={`pointer-events-none absolute inset-0 z-[3] ${styles.scrim ?? ''}`}
           aria-hidden="true"

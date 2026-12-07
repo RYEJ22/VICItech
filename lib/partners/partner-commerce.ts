@@ -172,6 +172,25 @@ export const DEMO_PARTNER_PROFILES: readonly PartnerAccountProfile[] = [
 
 export const DEMO_PARTNER_LISTINGS: readonly PartnerListingRecord[] = [
   {
+    id: 'partner-listing-demo-thermal-repaste',
+    partnerId: 'demo-partner-bandung-lab',
+    partnerName: 'Bandung Silicon Lab',
+    partnerCity: 'Bandung',
+    partnerVerified: true,
+    title: 'Layanan Deep Cleaning & Thermal Repasting (PTM7950 / MX-6 + IoT QC)',
+    category: 'component',
+    price: 185000,
+    stockQuantity: 12,
+    stockStatus: 'ready',
+    conditionGrade: 'New Sealed',
+    specsSummary: 'cooling: Phase-Change PTM7950 / Arctic MX-6, qc_protocol: Log Suhu Burn-In Sebelum & Sesudah, warranty: Garansi Termal 90 Hari',
+    partnerNotes: 'Pembersihan ultrasonik heatsink, aplikasi thermal compound presisi makro, dan uji penurunan suhu CPU/GPU via rig sensor ESP32.',
+    imageUrl: '/images/hero/thermal-paste.jpg',
+    listingStatus: 'published',
+    source: 'simulated_demo',
+    createdAt: '2026-11-26T08:00:00.000Z',
+  },
+  {
     id: 'partner-listing-demo-b650e',
     partnerId: 'demo-partner-nusantara',
     partnerName: 'Nusantara Rig Studio',
