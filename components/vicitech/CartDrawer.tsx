@@ -7,6 +7,7 @@ import { Minus, Package, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import type { MarketCartItem } from '@/context/CheckoutContext';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 
 interface CartDrawerProps {
   readonly isOpen: boolean;
@@ -142,10 +143,18 @@ export function CartDrawer({
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {items.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-default bg-surface p-6 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-subtle text-accent-primary">
-                <ShoppingCart className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-              </span>
+            <div className="vt-card flex h-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-default bg-surface p-6 text-center">
+              <PixelArtArtwork
+                src="/images/pixel/empty-cart-crate.png"
+                width={480}
+                height={360}
+                className="w-44 sm:w-52"
+                alt={
+                  isEnglish
+                    ? 'Open ViciTech anti-static ESD hardware crate ready for custom PC parts'
+                    : 'Kotak anti-statis ESD ViciTech siap diisi komponen atau unit PC'
+                }
+              />
               <h3 className="mt-4 font-sans text-lg font-bold tracking-tight text-primary">
                 {isEnglish ? 'Your cart is empty' : 'Keranjang masih kosong'}
               </h3>
@@ -157,7 +166,7 @@ export function CartDrawer({
               <Link
                 href="/market"
                 onClick={onClose}
-                className={`vt-btn-tactile mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] ${focusRing}`}
+                className={`vt-btn-primary vt-btn-tactile mt-5 inline-flex min-h-11 items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold transition-all duration-200 ease-smooth ${focusRing}`}
               >
                 {isEnglish ? 'Explore Market' : 'Jelajahi Market'}
               </Link>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
 import {
   ArrowLeft,
   ArrowRight,
@@ -416,12 +417,29 @@ export default function CircularPortal() {
                   </p>
                 )}
 
-                <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
-                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                  <span>
-                    Tarif bersifat estimasi referensi. Nilai final dikonfirmasi setelah inspeksi fisik di Hub ViciTech atau mitra terdekat, lengkap dengan sanitasi data NIST SP 800-88.
-                  </span>
-                </p>
+                <div className="vt-card flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900 sm:flex-row sm:items-center">
+                  <PixelArtArtwork
+                    src="/images/pixel/status-nist-wipe.png"
+                    width={480}
+                    height={360}
+                    className="w-full max-w-[140px] shrink-0 sm:w-32"
+                    alt="Ilustrasi verifikasi sanitasi data permanen SSD NIST SP 800-88"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="vt-badge-live !px-2 !py-0.5 !text-[10px]">
+                        NIST SP 800-88 Verified
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-semibold">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                        Jaminan Sanitasi Data Permanen
+                      </span>
+                    </div>
+                    <p>
+                      Tarif bersifat estimasi referensi. Nilai final dikonfirmasi setelah inspeksi fisik di Hub ViciTech atau mitra terdekat, lengkap dengan sanitasi data NIST SP 800-88.
+                    </p>
+                  </div>
+                </div>
 
                 {submittedRef ? (
                   <div role="status" className="vt-pop flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">

@@ -100,28 +100,28 @@ export function TriPillarBento(): ReactElement {
           <div className="mt-5 flex flex-wrap gap-2 border-t border-default pt-4">
             <Link
               href="/builder"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{b.p1CtaBuilder}</span>
             </Link>
             <Link
               href="/bottleneck"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <Gauge className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{b.p1CtaBottleneck}</span>
             </Link>
             <Link
               href="/market?view=upgrade"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <Wrench className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{b.p1CtaUpgrade}</span>
             </Link>
             <Link
               href="/toolkit/konsultan-ai"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-default bg-canvas px-3.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <Bot className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{b.p1CtaAi}</span>
@@ -149,8 +149,8 @@ export function TriPillarBento(): ReactElement {
               {b.p2Desc}
             </p>
 
-            {/* Contained Telemetry Preview Card (Crisp White Box + Shadow in Light, Obsidian Ruby Pixel in Dark) */}
-            <div className="vt-qc-preview-card mt-5 space-y-2.5 rounded-xl border-[1.5px] border-strong bg-surface p-4 shadow-[0_6px_20px_-6px_rgba(24,24,27,0.12),0_2px_0_0_rgba(24,24,27,0.06)]">
+            {/* Contained Telemetry Preview Card (Crisp White Box + Hard Pixel Shadow in Light, Night Bench Lab in Dark) */}
+            <div className="vt-qc-preview-card vt-pixel-frame mt-5 space-y-2.5 rounded-xl bg-surface p-4">
               <div className="flex items-center justify-between gap-2 border-b border-default pb-2.5">
                 <span className="inline-flex items-center gap-2 font-mono text-xs font-bold tabular-nums text-primary">
                   <span className="vt-pixel-led vt-pixel-led-pulse bg-sky-600 dark:bg-sky-400" aria-hidden="true" />
@@ -228,14 +228,14 @@ export function TriPillarBento(): ReactElement {
           <div className="mt-5 flex flex-wrap gap-2 border-t border-default pt-4">
             <Link
               href="/community"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <span>{b.p3CtaCommunity}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link
               href="/messages"
-              className="vt-motion-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-default bg-canvas px-4 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <MessageSquare className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{b.p3CtaMessages}</span>
@@ -261,14 +261,14 @@ export function TriPillarBento(): ReactElement {
           <div className="mt-5 flex flex-wrap gap-2 border-t border-default pt-4">
             <Link
               href="/market"
-              className="vt-motion-press inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <span>{b.p4CtaMarket}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link
               href="/trade-in"
-              className="vt-motion-press inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-default bg-canvas px-4 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <RefreshCw className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               <span>{b.p4CtaTradeIn}</span>

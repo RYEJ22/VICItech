@@ -22,14 +22,14 @@ const INTERACTIVE_SELECTOR = [
 ].join(', ');
 
 const DARK_PIXEL_PALETTE = [
-  '#E11D48',
-  '#F43F5E',
-  '#E11D48',
+  '#F97316',
+  '#EA580C',
+  '#FB923C',
   '#38BDF8',
   '#10B981',
-  '#FDA4AF',
-  '#6366F1',
-  '#F43F5E',
+  '#FDBA74',
+  '#FBBF24',
+  '#F97316',
 ] as const;
 
 const LIGHT_CRUMB_PALETTE = [

@@ -52,6 +52,7 @@ import {
   detectQcDeviceProfile,
   isQcRecordCancelled,
 } from "@/lib/services/qc-device-context";
+import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
 import { formatTelemetryMetric, formatTemperature } from "@/lib/user-settings";
 
 const SERIAL_PATTERN = /^VICI-[A-Z]{3}-\d{4}-\d{4}$/;
@@ -1612,6 +1613,34 @@ export default function IoTQCConsumer({ initialSerial, onTelemetrySourceChange }
           </div>
         </div>
         <span aria-hidden="true" className="vt-pixel-divider" />
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+          <PixelArtArtwork
+            src="/images/pixel/status-qc-passed.png"
+            width={480}
+            height={360}
+            alt={
+              isEnglish
+                ? "Pixel-art diagnostic terminal showing 15-point IoT QC Passed telemetry check"
+                : "Ilustrasi terminal diagnostik uji 15 titik IoT QC Lulus"
+            }
+            caption={isEnglish ? "BENCH TELEMETRY · 15-POINT QC" : "TELEMETRI BENCH · QC 15 TITIK"}
+            badgeLabel="QC Passed"
+            badgeVariant="live"
+          />
+          <PixelArtArtwork
+            src="/images/pixel/status-nist-wipe.png"
+            width={480}
+            height={360}
+            alt={
+              isEnglish
+                ? "Pixel-art NVMe SSD undergoing NIST SP 800-88 permanent cryptographic wipe verification"
+                : "Ilustrasi SSD NVMe lolos verifikasi sanitasi data permanen NIST SP 800-88"
+            }
+            caption="SANITIZATION · NIST SP 800-88"
+            badgeLabel={isEnglish ? "Data Wipe Verified" : "Wipe Terverifikasi"}
+            badgeVariant="simulated"
+          />
+        </div>
         <div className="mt-3.5 grid gap-3 md:grid-cols-3">
           {qcPointGroups.map((group) => (
             <div key={group.code} className="rounded-xl border border-default bg-canvas p-3.5 sm:p-4">

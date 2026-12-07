@@ -250,7 +250,7 @@ export function MarketProductCard({
                     ? `${product.title} is out of stock`
                     : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-default bg-canvas px-2 py-1.5 text-xs font-semibold text-primary transition-all duration-200 ease-smooth hover:border-strong hover:bg-subtle active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost vt-btn-tactile inline-flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               {justAdded ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-status-live" strokeWidth={2} aria-hidden="true" />
@@ -285,7 +285,7 @@ export function MarketProductCard({
                     ? `${product.title} is out of stock`
                     : `${product.title} sedang habis`
               }
-              className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center justify-center rounded-lg bg-accent-primary px-2 py-1.5 text-xs font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary vt-btn-tactile inline-flex min-h-11 items-center justify-center rounded-lg px-2 py-1.5 text-xs font-semibold transition-all duration-200 ease-smooth disabled:cursor-not-allowed disabled:bg-subtle disabled:text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <span>
                 {!stockMeta.isAvailable

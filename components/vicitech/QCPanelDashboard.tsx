@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { Activity, Cpu, Radio, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
 import SpotlightCard from "./SpotlightCard";
 
 const IoTQCConsumer = dynamic(() => import("./IoTQCConsumer"), {
@@ -162,7 +163,20 @@ export default function QCPanelDashboard() {
                 {sourceMeta.description}
               </p>
             </SpotlightCard>
-            <div className="rounded-xl border border-default bg-surface px-4 py-3 text-xs leading-6 text-secondary">
+            <PixelArtArtwork
+              src="/images/pixel/status-qc-passed.png"
+              width={480}
+              height={360}
+              alt={
+                isEnglish
+                  ? "ViciTech Hybrid IoT QC bench monitor displaying QC Passed verification seal"
+                  : "Monitor bench Hybrid IoT QC ViciTech menampilkan segel verifikasi Lulus QC"
+              }
+              caption="15-POINT BENCH QC"
+              badgeLabel="QC Passed"
+              badgeVariant="live"
+            />
+            <div className="vt-card rounded-xl border border-default bg-surface px-4 py-3 text-xs leading-6 text-secondary">
               <p><span className="font-medium text-primary">Status</span> · {sourceMeta.statusLabel}</p>
               <p><span className="font-medium text-primary">{isEnglish ? "Source" : "Sumber"}</span> · {sourceMeta.footerLabel}</p>
               <p><span className="font-medium text-primary">{isEnglish ? "Clock" : "Jam"}</span> · {isEnglish ? "Local" : "Lokal"}</p>

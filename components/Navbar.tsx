@@ -101,7 +101,7 @@ function getActiveSpotlightAnchorX(activeUmbrella: DesktopNavUmbrellaId | null):
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50';
 const iconBtnBase =
-  `vt-motion-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-smooth active:scale-[0.98] sm:h-10 sm:w-10 ${focusRing}`;
+  `vt-motion-press relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-smooth active:scale-[0.98] sm:h-10 sm:w-10 ${focusRing}`;
 
 function NavIcon({
   iconKey,

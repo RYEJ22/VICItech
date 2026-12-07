@@ -8,6 +8,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
 import { HeroSlider } from './hero-slider';
+import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 import styles from './hero.module.css';
 
 interface HeroProps {
@@ -59,41 +60,61 @@ export function Hero({
           className={`relative z-10 mx-auto w-full max-w-7xl px-4 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32 lg:px-8 ${styles.content}`}
           style={{ position: 'relative', zIndex: 10 }}
         >
-          <div className="max-w-2xl">
-            <p
-              className={`inline-flex items-center gap-2 rounded-full border border-default bg-surface px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary shadow-card ${styles.stagger1}`}
-            >
-              <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
-              <span>{eyebrow}</span>
-            </p>
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+            <div className="min-w-0 max-w-2xl lg:col-span-7">
+              <p
+                className={`vt-chip inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary ${styles.stagger1}`}
+              >
+                <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
+                <span>{eyebrow}</span>
+              </p>
 
-            <h1
-              id="hero-heading"
-              className={`mt-5 text-4xl font-extrabold leading-[1.06] tracking-tight [text-wrap:balance] sm:text-5xl lg:text-[3.5rem] ${styles.headline} ${styles.stagger2}`}
-            >
-              {headline}
-            </h1>
-            <p
-              className={`mt-5 max-w-[60ch] text-base leading-relaxed sm:text-lg ${styles.description} ${styles.stagger3}`}
-            >
-              {subheadline}
-            </p>
-            <div
-              className={`mt-8 flex flex-wrap items-center gap-3 sm:mt-9 sm:gap-4 ${styles.stagger4}`}
-            >
-              <Link
-                href={primaryCta.href}
-                className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
+              <h1
+                id="hero-heading"
+                className={`mt-5 text-4xl font-extrabold leading-[1.06] tracking-tight [text-wrap:balance] sm:text-5xl lg:text-[3.5rem] ${styles.headline} ${styles.stagger2}`}
               >
-                <span>{primaryCta.label}</span>
-                <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              </Link>
-              <Link
-                href={secondaryCta.href}
-                className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-lg px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
+                {headline}
+              </h1>
+              <p
+                className={`mt-5 max-w-[60ch] text-base leading-relaxed sm:text-lg ${styles.description} ${styles.stagger3}`}
               >
-                {secondaryCta.label}
-              </Link>
+                {subheadline}
+              </p>
+              <div
+                className={`mt-8 flex flex-wrap items-center gap-3 sm:mt-9 sm:gap-4 ${styles.stagger4}`}
+              >
+                <Link
+                  href={primaryCta.href}
+                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
+                >
+                  <span>{primaryCta.label}</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                </Link>
+                <Link
+                  href={secondaryCta.href}
+                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-lg px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
+                >
+                  {secondaryCta.label}
+                </Link>
+              </div>
+            </div>
+
+            <div className={`min-w-0 lg:col-span-5 ${styles.stagger3}`}>
+              <PixelArtArtwork
+                lightSrc="/images/pixel/hero-bench-day.png"
+                darkSrc="/images/pixel/hero-bench-night.png"
+                width={960}
+                height={540}
+                priority
+                alt={
+                  isEnglish
+                    ? 'ViciTech Hybrid IoT QC Bench Lab with ESP32 sensor rig, gooseneck IR probe, and thermal diagnostic monitor'
+                    : 'Bench Lab Hybrid IoT QC ViciTech dengan rig sensor ESP32, probe IR gooseneck, dan monitor diagnostik termal'
+                }
+                caption="BENCH LAB · HYBRID IOT QC RIG"
+                badgeLabel={isEnglish ? 'IoT Verified Rig' : 'Rig IoT Terverifikasi'}
+                badgeVariant="live"
+              />
             </div>
           </div>
         </div>
@@ -102,7 +123,7 @@ export function Hero({
       {/* Sleek Compact Trust Strip */}
       <section
         aria-label={t.hero.trustAria}
-        className="border-y border-default bg-surface"
+        className="border-y-2 border-default bg-surface"
       >
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
           <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
@@ -113,7 +134,7 @@ export function Hero({
                 <li key={meta.href}>
                   <Link
                     href={meta.href}
-                    className="group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 transition-all duration-200 ease-smooth hover:border-default hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                    className="group flex min-h-11 items-center gap-3 rounded-xl border-2 border-transparent px-3 py-2.5 transition-all duration-200 ease-smooth hover:border-default hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
                   >
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-subtle text-accent-primary transition-colors group-hover:bg-accent-primary group-hover:text-white">
                       <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
