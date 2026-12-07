@@ -8,6 +8,7 @@ import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
 import { PixelCoreVideo } from "@/components/ui/PixelCoreVideo";
 import { PixelGearDivider } from "@/components/ui/PixelGearDivider";
 import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
+import { PixelGearIcon } from "@/components/ui/PixelGearIcon";
 import SpotlightCard from "./SpotlightCard";
 
 const IoTQCConsumer = dynamic(() => import("./IoTQCConsumer"), {
@@ -108,7 +109,13 @@ export default function QCPanelDashboard() {
               </p>
             </div>
           </div>
-          <span data-badge-essential="true" className={sourceMeta.badgeClass}>{sourceMeta.badgeLabel}</span>
+          <span data-badge-essential="true" className={sourceMeta.badgeClass}>
+            <PixelGearIcon
+              spinning={telemetrySource === "esp32" || telemetrySource === "admin_simulation"}
+              size={12}
+            />
+            <span>{sourceMeta.badgeLabel}</span>
+          </span>
         </header>
 
         <PixelGearDivider
@@ -185,7 +192,13 @@ export default function QCPanelDashboard() {
                 </h2>
               </div>
               <div className="mt-2">
-                <span data-badge-essential="true" className={sourceMeta.badgeClass}>{sourceMeta.badgeLabel}</span>
+                <span data-badge-essential="true" className={sourceMeta.badgeClass}>
+                  <PixelGearIcon
+                    spinning={telemetrySource === "esp32" || telemetrySource === "admin_simulation"}
+                    size={12}
+                  />
+                  <span>{sourceMeta.badgeLabel}</span>
+                </span>
               </div>
               <p className="mt-2 text-xs leading-relaxed text-secondary">
                 {sourceMeta.description}

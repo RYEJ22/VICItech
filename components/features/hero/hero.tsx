@@ -9,6 +9,8 @@ import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
 import { HeroSlider } from './hero-slider';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
+import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
+import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
 import styles from './hero.module.css';
 
 interface HeroProps {
@@ -63,7 +65,7 @@ export function Hero({
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="min-w-0 max-w-2xl lg:col-span-7">
               <p
-                className={`vt-chip inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary ${styles.stagger1}`}
+                className={`vt-chip inline-flex items-center gap-2 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary ${styles.stagger1}`}
               >
                 <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
                 <span>{eyebrow}</span>
@@ -85,14 +87,15 @@ export function Hero({
               >
                 <Link
                   href={primaryCta.href}
-                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
+                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
                 >
+                  <PixelGearIcon spinning size={14} />
                   <span>{primaryCta.label}</span>
                   <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                 </Link>
                 <Link
                   href={secondaryCta.href}
-                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-lg px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
+                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-[2px] px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
                 >
                   {secondaryCta.label}
                 </Link>
@@ -114,6 +117,11 @@ export function Hero({
                 caption="BENCH LAB · HYBRID IOT QC RIG"
                 badgeLabel={isEnglish ? 'IoT Verified Rig' : 'Rig IoT Terverifikasi'}
                 badgeVariant="live"
+              />
+              <LiveCableConnector
+                pulseOnHover
+                label={isEnglish ? 'ESP32 POWER BUS · HOVER FOR SURGE' : 'BUS DAYA ESP32 · HOVER UNTUK PULSA'}
+                className="mt-2.5 px-0.5"
               />
             </div>
           </div>

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
 import { useUserSettings } from '@/hooks/useUserSettings';
 import { formatTemperature } from '@/lib/user-settings';
 
@@ -52,21 +53,31 @@ export function TriPillarBento(): ReactElement {
       {/* Asymmetric 12-column Bento Grid */}
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Pillar 1 (Wide — 7 cols): Toolkit Simulasi */}
-        <article className="vt-card-lift group flex flex-col justify-between rounded-xl border border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-7">
+        <article className="vt-card-lift group flex flex-col justify-between rounded-[2px] border-2 border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-7">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-default bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
                 <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
                 {b.p1Badge}
               </span>
-              <span className="rounded-full border border-default bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-secondary">
+              <span className="rounded-[2px] border border-default bg-canvas px-2.5 py-0.5 text-[11px] font-medium text-secondary">
                 {b.p1Meta}
               </span>
             </div>
 
-            <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
-              {b.p1Title}
-            </h3>
+            <div className="mt-4 flex items-center gap-3">
+              <img
+                src="/images/pixel/pillar-toolkit.png"
+                alt=""
+                width={48}
+                height={48}
+                aria-hidden="true"
+                className="vt-pixel-art vt-pixel-frame h-12 w-12 shrink-0 object-cover"
+              />
+              <h3 className="font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                {b.p1Title}
+              </h3>
+            </div>
             <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-secondary">
               {b.p1Desc}
             </p>
@@ -100,9 +111,9 @@ export function TriPillarBento(): ReactElement {
           <div className="mt-5 flex flex-wrap gap-2 border-t border-default pt-4">
             <Link
               href="/builder"
-              className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-[2px] px-4 text-xs font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
-              <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+              <PixelGearIcon spinning size={12} />
               <span>{b.p1CtaBuilder}</span>
             </Link>
             <Link
@@ -130,21 +141,32 @@ export function TriPillarBento(): ReactElement {
         </article>
 
         {/* Pillar 2 (Tall — 5 cols): Hybrid IoT QC with Contained Obsidian Telemetry Preview */}
-        <article className="vt-card-lift group flex flex-col justify-between rounded-xl border border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-5">
+        <article className="vt-card-lift group flex flex-col justify-between rounded-[2px] border-2 border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-5">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-default bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
                 <Activity className="h-3.5 w-3.5" aria-hidden="true" />
                 {b.p2Badge}
               </span>
               <span className="vt-badge-simulated font-mono">
+                <PixelGearIcon spinning size={12} />
                 Simulated / Demo
               </span>
             </div>
 
-            <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
-              {b.p2Title}
-            </h3>
+            <div className="mt-4 flex items-center gap-3">
+              <img
+                src="/images/pixel/pillar-iot-qc.png"
+                alt=""
+                width={48}
+                height={48}
+                aria-hidden="true"
+                className="vt-pixel-art vt-pixel-frame h-12 w-12 shrink-0 object-cover"
+              />
+              <h3 className="font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                {b.p2Title}
+              </h3>
+            </div>
             <p className="mt-2 text-sm leading-relaxed text-secondary">
               {b.p2Desc}
             </p>
@@ -191,10 +213,10 @@ export function TriPillarBento(): ReactElement {
         </article>
 
         {/* Pillar 3 (Bottom Left — 7 cols): Community Hub */}
-        <article className="vt-card-lift group flex flex-col justify-between rounded-xl border border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-7">
+        <article className="vt-card-lift group flex flex-col justify-between rounded-[2px] border-2 border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-7">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-default bg-accent-subtle px-3 py-1 text-xs font-semibold text-accent-hover">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
                 {b.p3Badge}
               </span>
@@ -204,9 +226,19 @@ export function TriPillarBento(): ReactElement {
               </span>
             </div>
 
-            <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary">
-              {b.p3Title}
-            </h3>
+            <div className="mt-4 flex items-center gap-3">
+              <img
+                src="/images/pixel/pillar-community.png"
+                alt=""
+                width={48}
+                height={48}
+                aria-hidden="true"
+                className="vt-pixel-art vt-pixel-frame h-12 w-12 shrink-0 object-cover"
+              />
+              <h3 className="font-sans text-xl font-bold tracking-tight text-primary">
+                {b.p3Title}
+              </h3>
+            </div>
             <p className="mt-2 text-sm leading-relaxed text-secondary">
               {b.p3Desc}
             </p>
@@ -244,15 +276,25 @@ export function TriPillarBento(): ReactElement {
         </article>
 
         {/* Bottom Right (5 cols): Circular Market & Trade-In */}
-        <article className="vt-card-lift group flex flex-col justify-between rounded-xl border border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-5">
+        <article className="vt-card-lift group flex flex-col justify-between rounded-[2px] border-2 border-default bg-surface p-5 shadow-card transition-all duration-200 ease-smooth hover:-translate-y-0.5 hover:border-strong hover:shadow-card-hover motion-reduce:transition-none motion-reduce:hover:transform-none sm:p-7 lg:col-span-5">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-default bg-canvas px-3 py-1 text-xs font-semibold text-primary">
+            <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-default bg-canvas px-3 py-1 text-xs font-semibold text-primary">
               <Store className="h-3.5 w-3.5 text-accent-primary" aria-hidden="true" />
               {b.p4Badge}
             </span>
-            <h3 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary">
-              {b.p4Title}
-            </h3>
+            <div className="mt-4 flex items-center gap-3">
+              <img
+                src="/images/pixel/pillar-circular.png"
+                alt=""
+                width={48}
+                height={48}
+                aria-hidden="true"
+                className="vt-pixel-art vt-pixel-frame h-12 w-12 shrink-0 object-cover"
+              />
+              <h3 className="font-sans text-xl font-bold tracking-tight text-primary">
+                {b.p4Title}
+              </h3>
+            </div>
             <p className="mt-2 text-sm leading-relaxed text-secondary">
               {b.p4Desc}
             </p>

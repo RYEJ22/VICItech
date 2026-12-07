@@ -8,7 +8,6 @@ import {
   Camera,
   Cpu,
   Layers,
-  Package,
   RotateCcw,
   Search,
   ShoppingCart,
@@ -19,6 +18,8 @@ import {
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
+import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useCheckout } from '@/context/CheckoutContext';
@@ -860,15 +861,22 @@ export function MarketStorefront({
         </p>
       )}
 
+      <LiveCableConnector pulseOnHover className="my-3" />
+
       {/* Product Grid or Empty States */}
       {catalogProducts.length === 0 ? (
         <section
           aria-live="polite"
-          className="rounded-xl border border-default bg-surface p-5 text-center shadow-sm sm:p-10"
+          className="rounded-[2px] border-2 border-default bg-surface p-5 text-center shadow-card sm:p-10"
         >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-default bg-subtle text-accent-hover">
-            <Package className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
-          </div>
+          <PixelArtArtwork
+            src="/images/pixel/empty-search-bench.png"
+            alt={isEnglish ? 'Empty tech bench awaiting curated Market hardware' : 'Meja teknisi kosong menanti unit katalog Market'}
+            width={320}
+            height={240}
+            framed
+            className="mx-auto max-w-[220px]"
+          />
           <h2 className="tracking-tight mt-4 font-sans text-2xl font-bold text-primary">
             {isEnglish ? 'No Market products available yet' : 'Belum ada produk di etalase Market'}
           </h2>
@@ -882,7 +890,7 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={onOpenLibrary}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-subtle px-5 py-2.5 text-sm font-medium text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-2 rounded-[2px] px-5 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <Layers className="h-4 w-4 text-accent-hover" strokeWidth={1.75} aria-hidden="true" />
                 <span>{isEnglish ? 'Open Hardware Library' : 'Buka Hardware Library'}</span>
@@ -892,7 +900,7 @@ export function MarketStorefront({
               <button
                 type="button"
                 onClick={onOpenBuilder}
-                className="vt-motion-press vt-btn-tactile inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-accent-foreground hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-2 rounded-[2px] px-5 py-2.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <Sliders className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>{isEnglish ? 'Open Preset Builder' : 'Buka Preset Builder'}</span>
@@ -903,11 +911,16 @@ export function MarketStorefront({
       ) : filteredProducts.length === 0 ? (
         <section
           aria-live="polite"
-          className="rounded-xl border border-default bg-surface p-6 text-center shadow-card sm:p-12"
+          className="rounded-[2px] border-2 border-default bg-surface p-6 text-center shadow-card sm:p-12"
         >
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-default bg-canvas text-accent-primary">
-            <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          </div>
+          <PixelArtArtwork
+            src="/images/pixel/empty-search-bench.png"
+            alt={isEnglish ? 'Magnifying glass over empty tech bench' : 'Kaca pembesar di atas meja teknisi kosong'}
+            width={320}
+            height={240}
+            framed
+            className="mx-auto max-w-[220px]"
+          />
           <h2 className="mt-4 font-sans text-xl font-bold tracking-tight text-primary sm:text-2xl">
             {isEnglish ? 'No matching products found' : 'Produk tidak ditemukan'}
           </h2>
@@ -927,7 +940,7 @@ export function MarketStorefront({
             <button
               type="button"
               onClick={resetFilters}
-              className="vt-motion-press vt-btn-tactile mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-primary mt-5 inline-flex min-h-11 items-center gap-2 rounded-[2px] px-5 py-2.5 text-sm font-semibold transition-all duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{m.reset}</span>

@@ -26,7 +26,7 @@
 
 :global(html[data-theme='dark']) .scrim,
 :global(html.dark) .scrim {
-  background: rgb(15 17 21 / 0.9);
+  background: rgb(14 16 21 / 0.9);
 }
 
 @media (min-width: 768px) {
@@ -34,9 +34,9 @@
   :global(html.dark) .scrim {
     background: linear-gradient(
       to right,
-      rgb(15 17 21 / 0.96) 0%,
-      rgb(15 17 21 / 0.85) 54%,
-      rgb(15 17 21 / 0.45) 100%
+      rgb(14 16 21 / 0.96) 0%,
+      rgb(14 16 21 / 0.85) 54%,
+      rgb(14 16 21 / 0.45) 100%
     );
   }
 }
@@ -69,11 +69,12 @@
 
 /* Dominant primary CTA in ViciTech Signal Orange (#EA580C -> #C2410C hover) */
 .ctaPrimary {
+  border-radius: 2px;
   background: var(--accent-primary);
   color: var(--accent-foreground);
   font-weight: 600;
-  border: 2px solid var(--border-pixel, #1c1917);
-  box-shadow: var(--vt-pixel-shadow, 3px 3px 0px #1c1917);
+  border: 2px solid var(--border-pixel, #18181b);
+  box-shadow: var(--vt-pixel-shadow, 3px 3px 0px #18181b);
   transition: background-color 180ms var(--ease-snappy), transform 180ms var(--ease-snappy), box-shadow 180ms var(--ease-snappy);
 }
 
@@ -81,7 +82,7 @@
   background: var(--accent-hover);
   color: var(--accent-foreground);
   transform: translate(-1px, -1px);
-  box-shadow: var(--vt-pixel-shadow-hover, 4px 4px 0px #1c1917);
+  box-shadow: var(--vt-pixel-shadow-hover, 4px 4px 0px #18181b);
 }
 
 .ctaPrimary:active {
@@ -91,10 +92,11 @@
 
 /* Crisp solid editorial secondary CTA */
 .ctaSecondary {
+  border-radius: 2px;
   background: var(--bg-surface);
   color: var(--text-primary);
-  border: 2px solid var(--border-pixel, #1c1917);
-  box-shadow: var(--vt-pixel-shadow, 3px 3px 0px #1c1917);
+  border: 2px solid var(--border-pixel, #18181b);
+  box-shadow: var(--vt-pixel-shadow, 3px 3px 0px #18181b);
   transition: background-color 180ms var(--ease-snappy), border-color 180ms var(--ease-snappy), transform 180ms var(--ease-snappy), box-shadow 180ms var(--ease-snappy);
 }
 
@@ -169,17 +171,17 @@
 }
 
 :global(html[data-theme='dark']) .ctaPrimary {
-  border-radius: 0;
+  border-radius: 2px;
   background: #f97316;
   border: 2px solid #fb923c;
-  box-shadow: 3px 3px 0 #090a0d, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 3px 3px 0 #07080b, 0 0 10px rgba(249, 115, 22, 0.22);
 }
 
 :global(html[data-theme='dark']) .ctaPrimary:hover {
   background: #ea580c;
   border-color: #fdba74;
   transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 #090a0d;
+  box-shadow: 4px 4px 0 #07080b, 0 0 14px rgba(249, 115, 22, 0.35);
 }
 
 :global(html[data-theme='dark']) .ctaPrimary:active {
@@ -188,18 +190,18 @@
 }
 
 :global(html[data-theme='dark']) .ctaSecondary {
-  border-radius: 0;
-  background: #171a21;
+  border-radius: 2px;
+  background: #161922;
   color: #f3f4f6;
   border: 2px solid #2e3440;
-  box-shadow: 3px 3px 0 #090a0d, inset 0 1px 0 rgba(234, 88, 12, 0.4);
+  box-shadow: 3px 3px 0 #07080b, inset 0 1px 0 rgba(249, 115, 22, 0.35);
 }
 
 :global(html[data-theme='dark']) .ctaSecondary:hover {
-  background: #1e222b;
+  background: #1e222d;
   border-color: #f97316;
   transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 #090a0d, inset 0 1px 0 rgba(249, 115, 22, 0.65);
+  box-shadow: 4px 4px 0 #07080b, 0 0 12px rgba(249, 115, 22, 0.24);
 }
 
 :global(html[data-theme='dark']) .ctaSecondary:active {
