@@ -2669,6 +2669,117 @@ html[data-reduced-motion='true'] .vt-chip:active {
   }
 }
 
+/* ───────────────────────────── Signature Pixel Gear & Live Cable Motion ───────────────────────────── */
+
+@keyframes vtGearSpinCw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vtGearSpinCcw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes vtCableSurgeLtr {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes vtCableSurgeRtl {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 32;
+  }
+}
+
+.vt-gear-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vtGearSpinCw 6s steps(12, end) infinite;
+}
+
+.vt-gear-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vtGearSpinCcw 4s steps(8, end) infinite;
+}
+
+.vt-cable-pulse-ltr {
+  stroke-dasharray: 8 24;
+  animation: vtCableSurgeLtr 0.9s steps(8, end) infinite;
+}
+
+.vt-cable-pulse-rtl {
+  stroke-dasharray: 8 24;
+  animation: vtCableSurgeRtl 0.9s steps(8, end) infinite;
+}
+
+.vt-cable-pulse-hover-ltr,
+.vt-cable-pulse-hover-rtl {
+  opacity: 0;
+  stroke-dasharray: 8 24;
+  transition: opacity 160ms ease;
+}
+
+.group:hover .vt-cable-pulse-hover-ltr,
+.vt-cable-hover-trigger:hover .vt-cable-pulse-hover-ltr,
+.group:focus-within .vt-cable-pulse-hover-ltr {
+  opacity: 1;
+  animation: vtCableSurgeLtr 0.75s steps(8, end) infinite;
+}
+
+.group:hover .vt-cable-pulse-hover-rtl,
+.vt-cable-hover-trigger:hover .vt-cable-pulse-hover-rtl,
+.group:focus-within .vt-cable-pulse-hover-rtl {
+  opacity: 1;
+  animation: vtCableSurgeRtl 0.75s steps(8, end) infinite;
+}
+
+html[data-reduced-motion='true'] .vt-gear-cw,
+html[data-reduced-motion='true'] .vt-gear-ccw,
+html[data-reduced-motion='true'] .vt-cable-pulse-ltr,
+html[data-reduced-motion='true'] .vt-cable-pulse-rtl,
+html[data-reduced-motion='true'] .vt-cable-pulse-hover-ltr,
+html[data-reduced-motion='true'] .vt-cable-pulse-hover-rtl {
+  animation: none !important;
+}
+
+html[data-reduced-motion='true'] .vt-cable-pulse-ltr,
+html[data-reduced-motion='true'] .vt-cable-pulse-rtl {
+  stroke-dasharray: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vt-gear-cw,
+  .vt-gear-ccw,
+  .vt-cable-pulse-ltr,
+  .vt-cable-pulse-rtl,
+  .vt-cable-pulse-hover-ltr,
+  .vt-cable-pulse-hover-rtl {
+    animation: none !important;
+  }
+
+  .vt-cable-pulse-ltr,
+  .vt-cable-pulse-rtl {
+    stroke-dasharray: none;
+  }
+}
+
 /* ───────────────────────────── Utilities ───────────────────────────── */
 
 @layer utilities {

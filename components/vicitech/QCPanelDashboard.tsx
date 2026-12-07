@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { Activity, Cpu, Radio, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
+import { PixelCoreVideo } from "@/components/ui/PixelCoreVideo";
+import { PixelGearDivider } from "@/components/ui/PixelGearDivider";
+import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
 import SpotlightCard from "./SpotlightCard";
 
 const IoTQCConsumer = dynamic(() => import("./IoTQCConsumer"), {
@@ -108,9 +111,21 @@ export default function QCPanelDashboard() {
           <span data-badge-essential="true" className={sourceMeta.badgeClass}>{sourceMeta.badgeLabel}</span>
         </header>
 
-        <span aria-hidden="true" className="vt-pixel-divider mb-6" />
+        <PixelGearDivider
+          active
+          label={isEnglish ? "HYBRID IOT QC DRIVE" : "PENGGERAK HYBRID IOT QC"}
+          badgeLabel={sourceMeta.badgeLabel}
+          badgeVariant={
+            telemetrySource === "esp32"
+              ? "live"
+              : telemetrySource === "admin_simulation"
+                ? "simulated"
+                : "sample"
+          }
+          className="mb-6"
+        />
 
-        <section className="mb-6 grid gap-3 sm:grid-cols-3" aria-label={isEnglish ? "Workspace status" : "Status ruang kerja"}>
+        <section className="mb-4 grid gap-3 sm:grid-cols-3" aria-label={isEnglish ? "Workspace status" : "Status ruang kerja"}>
           {localizedStats.map(({ label, value, icon: Icon }) => (
             <SpotlightCard key={label} className="flex items-center justify-between p-5">
               <div>
@@ -123,6 +138,19 @@ export default function QCPanelDashboard() {
             </SpotlightCard>
           ))}
         </section>
+
+        <LiveCableConnector
+          active={telemetrySource === "esp32"}
+          pulseOnHover
+          label={
+            telemetrySource === "esp32"
+              ? "LIVE ESP32 · ELECTRIC BUS ACTIVE"
+              : isEnglish
+                ? "HOVER CABLE OR CONNECT ESP32 FOR SURGE"
+                : "ARAHKAN KURSOR ATAU HUBUNGKAN ESP32"
+          }
+          className="mb-6 px-1"
+        />
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="min-w-0">
@@ -163,6 +191,28 @@ export default function QCPanelDashboard() {
                 {sourceMeta.description}
               </p>
             </SpotlightCard>
+            <PixelCoreVideo
+              lightVideoSrc="/images/pixel/vicitech-core-light.mp4"
+              darkVideoSrc="/images/pixel/vicitech-core-dark.mp4"
+              lightPosterSrc="/images/pixel/vicitech-core-light.png"
+              darkPosterSrc="/images/pixel/vicitech-core-dark.png"
+              width={640}
+              height={360}
+              alt={
+                isEnglish
+                  ? "ViciTech Core Mechanism gears transmitting power surge to ESP32 sensor"
+                  : "Mekanisme gir ViciTech Core mengalirkan pulsa listrik ke modul sensor ESP32"
+              }
+              caption="CORE MECHANISM · ESP32"
+              badgeLabel={sourceMeta.badgeLabel}
+              badgeVariant={
+                telemetrySource === "esp32"
+                  ? "live"
+                  : telemetrySource === "admin_simulation"
+                    ? "simulated"
+                    : "sample"
+              }
+            />
             <PixelArtArtwork
               src="/images/pixel/status-qc-passed.png"
               width={480}

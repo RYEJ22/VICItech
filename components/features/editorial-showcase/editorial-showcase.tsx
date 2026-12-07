@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -14,6 +13,9 @@ import {
 import type { ReactElement } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { RevealOnScroll } from '@/components/ui/RevealOnScroll';
+import { PixelGearDivider } from '@/components/ui/PixelGearDivider';
+import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
+import { PixelCoreVideo } from '@/components/ui/PixelCoreVideo';
 import {
   SHOWCASE_MANIFESTO,
   SHOWCASE_PILLAR_ROWS,
@@ -153,6 +155,8 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
           <TriPillarBento />
         </RevealOnScroll>
 
+        <PixelGearDivider label="VICITECH CORE · PRECISION MECHANISM" />
+
         {/* Editorial Manifesto Band */}
         <RevealOnScroll>
         <div className={`rounded-xl px-6 py-10 text-center sm:px-10 sm:py-14 ${styles.manifestoBand ?? ''}`}>
@@ -191,6 +195,8 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
         </div>
         </RevealOnScroll>
 
+        <PixelGearDivider label="HARDWARE TELEMETRY · 15-POINT QC" />
+
         {/* Reference 00:09–00:13: 4-Corner Hardware Diagram with Technical Callouts */}
         <RevealOnScroll>
         <div className={`rounded-xl p-5 sm:p-8 ${styles.diagramFrame ?? ''}`}>
@@ -204,34 +210,40 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
           <div className="grid gap-4 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-4">
               {leftCallouts.map((item) => (
-                <div key={item.id} className="relative flex items-center gap-3">
+                <div key={item.id} className="group relative flex items-center gap-2">
                   <CalloutCard item={item} onNavigate={onNavigate} />
-                  <span
-                    aria-hidden="true"
-                    className={`hidden w-6 shrink-0 lg:block ${styles.connectorLineLeft ?? ''}`}
+                  <LiveCableConnector
+                    direction="ltr"
+                    pulseOnHover
+                    className="hidden w-10 shrink-0 lg:flex"
                   />
                 </div>
               ))}
             </div>
 
             <div className="lg:col-span-4">
-              <div className="relative mx-auto aspect-[4/3] w-full max-w-sm overflow-hidden rounded-xl border border-default bg-surface shadow-sm">
-                <Image
-                  src="/images/hero/pc-rig.jpg"
-                  alt="Unit workstation ViciTech yang melalui 15 titik inspeksi QC"
-                  fill
-                  sizes="(min-width: 1024px) 360px, 100vw"
-                  className="object-cover"
-                />
-              </div>
+              <PixelCoreVideo
+                lightVideoSrc="/images/pixel/vicitech-core-light.mp4"
+                darkVideoSrc="/images/pixel/vicitech-core-dark.mp4"
+                lightPosterSrc="/images/pixel/vicitech-core-light.png"
+                darkPosterSrc="/images/pixel/vicitech-core-dark.png"
+                width={640}
+                height={360}
+                alt="Mekanisme gir ViciTech Core terhubung kabel daya berpulsa listrik ke modul sensor ESP32"
+                caption="CORE MECHANISM · GEAR + ESP32 SURGE"
+                badgeLabel={s.diagramBadge}
+                badgeVariant="simulated"
+                className="mx-auto w-full max-w-sm"
+              />
             </div>
 
             <div className="space-y-4 lg:col-span-4">
               {rightCallouts.map((item) => (
-                <div key={item.id} className="relative flex items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className={`hidden w-6 shrink-0 lg:block ${styles.connectorLineRight ?? ''}`}
+                <div key={item.id} className="group relative flex items-center gap-2">
+                  <LiveCableConnector
+                    direction="rtl"
+                    pulseOnHover
+                    className="hidden w-10 shrink-0 lg:flex"
                   />
                   <CalloutCard item={item} onNavigate={onNavigate} />
                 </div>
