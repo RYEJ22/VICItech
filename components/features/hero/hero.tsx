@@ -7,7 +7,6 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 
 import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
-import { HeroPixelBackdrop } from './hero-pixel-backdrop';
 import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
 import { PixelGearAccent } from '@/components/ui/PixelGearAccent';
 import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
@@ -50,23 +49,17 @@ export function Hero({
     <>
       <section
         aria-labelledby="hero-heading"
-        className={`relative isolate flex items-center overflow-hidden ${styles.hero}`}
+        className={`relative isolate flex items-end overflow-hidden bg-canvas ${styles.hero}`}
         style={{ position: 'relative', isolation: 'isolate', overflow: 'hidden' }}
       >
-        <HeroPixelBackdrop />
         <div
-          className={`pointer-events-none absolute inset-0 z-[3] ${styles.scrim ?? ''}`}
-          aria-hidden="true"
-        />
-
-        <div
-          className={`relative z-10 mx-auto w-full max-w-7xl px-4 pb-16 pt-28 sm:px-6 md:pb-20 md:pt-32 lg:px-8 ${styles.content}`}
+          className={`relative z-10 mx-auto w-full max-w-7xl px-4 pb-0 pt-24 sm:px-6 md:pt-28 lg:px-8 ${styles.content}`}
           style={{ position: 'relative', zIndex: 10 }}
         >
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-            <div className="min-w-0 max-w-2xl lg:col-span-7">
+          <div className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:gap-10">
+            <div className="min-w-0 max-w-2xl pb-4 lg:col-span-7 lg:pb-12">
               <p
-                className={`vt-chip inline-flex items-center gap-2 rounded-[2px] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary ${styles.stagger1}`}
+                className={`vt-chip inline-flex items-center gap-2 rounded-[2px] border-2 border-[#18181B] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B] ${styles.stagger1}`}
               >
                 <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
                 <span>{eyebrow}</span>
@@ -88,7 +81,7 @@ export function Hero({
               >
                 <Link
                   href={primaryCta.href}
-                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
+                  className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
                 >
                   <PixelGearIcon spinning size={14} />
                   <span>{primaryCta.label}</span>
@@ -96,7 +89,7 @@ export function Hero({
                 </Link>
                 <Link
                   href={secondaryCta.href}
-                  className={`vt-motion-press active:scale-[0.98] motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-[2px] px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
+                  className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-[2px] px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
                 >
                   {secondaryCta.label}
                 </Link>
@@ -128,11 +121,20 @@ export function Hero({
                   badgeVariant="live"
                 />
               </div>
-              <LiveCableConnector
-                pulseOnHover
-                label={isEnglish ? 'ESP32 POWER BUS · HOVER FOR SURGE' : 'BUS DAYA ESP32 · HOVER UNTUK PULSA'}
-                className="mt-2.5 px-0.5"
-              />
+              <div className="-mt-[2px] flex flex-col items-center pb-0">
+                <div className="inline-flex items-center gap-1.5 rounded-[2px] border-2 border-[#18181B] bg-surface px-2.5 py-1 shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B]">
+                  <span className="vt-pixel-led vt-pixel-led-pulse bg-status-live" aria-hidden="true" />
+                  <span className="vt-pixel-tag text-primary">
+                    {isEnglish ? 'ESP32 POWER BUS' : 'BUS DAYA ESP32'}
+                  </span>
+                </div>
+                <LiveCableConnector
+                  orientation="vertical"
+                  active
+                  pulseOnHover
+                  className="mx-auto"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -141,7 +143,7 @@ export function Hero({
       {/* Sleek Compact Trust Strip */}
       <section
         aria-label={t.hero.trustAria}
-        className="border-y-2 border-default bg-surface"
+        className="border-y-2 border-[#18181B] bg-surface dark:border-[#2E3440]"
       >
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
           <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
@@ -152,9 +154,9 @@ export function Hero({
                 <li key={meta.href}>
                   <Link
                     href={meta.href}
-                    className="group flex min-h-11 items-center gap-3 rounded-[2px] border-2 border-default bg-surface px-3 py-2.5 shadow-[3px_3px_0px_var(--border-pixel)] transition-all duration-200 ease-smooth hover:border-accent-primary hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                    className="group flex min-h-11 items-center gap-3 rounded-[2px] border-2 border-[#18181B] bg-surface px-3 py-2.5 shadow-[3px_3px_0px_#18181B] transition-all duration-200 ease-smooth hover:border-accent-primary hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
                   >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[2px] border border-default bg-accent-subtle text-accent-primary transition-colors group-hover:bg-accent-primary group-hover:text-white">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[2px] border-2 border-[#18181B] bg-accent-subtle text-accent-primary transition-colors group-hover:bg-accent-primary group-hover:text-white dark:border-[#2E3440]">
                       <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">

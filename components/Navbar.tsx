@@ -175,7 +175,7 @@ function SubNavIcon({
 function BrandMark({ compact = false }: { readonly compact?: boolean }): ReactElement {
   return (
     <span
-      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-primary text-white transition-all duration-300 ease-smooth motion-reduce:transition-none ${
+      className={`grid h-8 w-8 shrink-0 place-items-center rounded-[2px] border-2 border-[#18181B] bg-accent-primary text-white shadow-[2px_2px_0px_#18181B] transition-all duration-300 ease-smooth dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B] motion-reduce:transition-none ${
         compact ? 'md:h-8 md:w-8' : 'md:h-9 md:w-9'
       }`}
     >
@@ -220,7 +220,7 @@ function NotificationsPanel({
             type="button"
             onClick={onMarkAllRead}
             disabled={unread === 0}
-            className={`min-h-8 rounded-full px-2.5 text-xs font-medium text-secondary transition-colors hover:bg-subtle hover:text-primary disabled:cursor-default disabled:opacity-50 ${focusRing}`}
+            className={`min-h-8 rounded-[2px] px-2.5 text-xs font-medium text-secondary transition-colors hover:bg-subtle hover:text-primary disabled:cursor-default disabled:opacity-50 ${focusRing}`}
           >
             {t.nav.markAllRead}
           </button>
@@ -256,11 +256,11 @@ function NotificationsPanel({
               <button
                 type="button"
                 onClick={() => onSelect(item)}
-                className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-subtle ${focusRing}`}
+                className={`flex min-h-11 w-full items-start gap-2.5 rounded-[2px] px-2.5 py-2 text-left transition-colors hover:bg-subtle ${focusRing}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-[1px] ${
                     item.unread ? 'bg-accent-primary' : 'bg-border-strong'
                   }`}
                 />
@@ -903,7 +903,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
           data-has-active-pillar={activeUmbrella ? 'true' : 'false'}
           onPointerMove={handleNavPointerMove}
           onPointerLeave={handleNavPointerLeave}
-          className={`pointer-events-auto mx-auto flex h-14 w-full items-center justify-between gap-2 rounded-none px-3 transition-all duration-300 ease-smooth motion-reduce:transition-none md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:rounded-full ${
+          className={`pointer-events-auto mx-auto flex h-14 w-full items-center justify-between gap-2 rounded-[2px] border-2 border-[#18181B] px-3 shadow-[3px_3px_0px_#18181B] transition-all duration-300 ease-smooth dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] motion-reduce:transition-none md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:rounded-[2px] ${
             styles.floatingPill ?? ''
           } ${isScrolled ? (styles.floatingPillScrolled ?? '') : ''} ${
             collapseOnScroll
@@ -922,7 +922,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
             onClick={(event) => handleHrefClick(event, '/')}
             title={t.nav.homeAria}
             aria-label={t.nav.homeAria}
-            className={`relative inline-flex min-h-10 w-fit shrink-0 items-center justify-self-start rounded-full pr-1 transition-all duration-300 ease-smooth hover:opacity-85 motion-reduce:transition-none ${
+            className={`relative inline-flex min-h-10 w-fit shrink-0 items-center justify-self-start rounded-[2px] pr-1 transition-all duration-300 ease-smooth hover:opacity-85 motion-reduce:transition-none ${
               collapseOnScroll ? 'gap-2' : 'gap-2.5'
             } ${focusRing}`}
           >
@@ -969,7 +969,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                     title={groupLabel}
                     aria-label={groupLabel}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`group/nav vt-motion-press vt-nav-link relative inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-full text-sm font-medium transition-all duration-300 ease-smooth motion-reduce:transition-none ${focusRing} ${
+                    className={`group/nav vt-motion-press vt-nav-link relative inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-[2px] text-sm font-medium transition-all duration-300 ease-smooth motion-reduce:transition-none ${focusRing} ${
                       collapseOnScroll ? 'min-w-10 px-3 py-2' : 'px-3 py-2'
                     } ${
                       isActive
@@ -1014,7 +1014,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                     aria-expanded={isOpen}
                     aria-haspopup="true"
                     aria-controls={`nav-panel-${group.id}`}
-                    className={`group/nav vt-nav-link vt-motion-press relative inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-full text-sm font-medium transition-all duration-300 ease-smooth motion-reduce:transition-none ${focusRing} ${
+                    className={`group/nav vt-nav-link vt-motion-press relative inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-[2px] text-sm font-medium transition-all duration-300 ease-smooth motion-reduce:transition-none ${focusRing} ${
                       collapseOnScroll ? 'min-w-10 px-2.5 py-2' : 'px-3 py-2'
                     } ${
                       isActive || isOpen
@@ -1129,7 +1129,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                 <span
                   aria-hidden="true"
                   key={`cart-count-${totalCartItems}`}
-                  className="vt-motion-pop absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-primary px-1 font-mono text-[10px] font-bold leading-none text-white ring-2 ring-surface"
+                  className="vt-motion-pop absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[2px] border border-[#18181B] bg-accent-primary px-1 font-mono text-[10px] font-bold leading-none text-white ring-2 ring-surface"
                 >
                   {totalCartItems > 99 ? '99+' : totalCartItems}
                 </span>
@@ -1153,7 +1153,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                 {unreadCount > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent-primary ring-2 ring-surface"
+                    className="absolute right-2 top-2 h-2 w-2 rounded-[1px] bg-accent-primary ring-2 ring-surface"
                   />
                 )}
               </Link>
@@ -1175,7 +1175,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                   {unreadNotifications > 0 && (
                     <span
                       aria-hidden="true"
-                      className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent-primary ring-2 ring-surface"
+                      className="absolute right-2 top-2 h-2 w-2 rounded-[1px] bg-accent-primary ring-2 ring-surface"
                     />
                   )}
                 </button>
@@ -1225,7 +1225,7 @@ export default function Navbar({ initialRole = 'guest' }: NavbarProps): ReactEle
                 {unreadCount > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent-primary ring-2 ring-surface min-[414px]:hidden"
+                    className="absolute right-2 top-2 h-2 w-2 rounded-[1px] bg-accent-primary ring-2 ring-surface min-[414px]:hidden"
                   />
                 )}
               </button>

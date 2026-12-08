@@ -53,7 +53,7 @@ export function PixelArtArtwork({
   const sharedImgClasses = `vt-pixel-art block h-full w-full select-none object-cover ${imgClassName}`;
 
   const frameClasses = framed
-    ? 'vt-pixel-frame overflow-hidden rounded-xl bg-surface'
+    ? 'vt-pixel-frame overflow-hidden rounded-[2px] border-2 border-[#18181B] bg-surface shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B]'
     : 'overflow-hidden';
 
   return (
@@ -99,7 +99,7 @@ export function PixelArtArtwork({
         )}
       </div>
       {(caption || badgeLabel) && (
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-default bg-surface px-3 py-2">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#18181B] bg-surface px-3 py-2 dark:border-[#2E3440]">
           {caption ? (
             <span className="font-mono text-[11px] font-semibold tracking-wide text-primary">
               {caption}
@@ -110,7 +110,7 @@ export function PixelArtArtwork({
           {badgeLabel ? (
             <span
               data-badge-essential="true"
-              className={`${BADGE_CLASS[badgeVariant]} !px-2 !py-0.5 !text-[10px]`}
+              className={`${BADGE_CLASS[badgeVariant]} rounded-[2px] !px-2 !py-0.5 !text-[10px]`}
             >
               {badgeLabel}
             </span>

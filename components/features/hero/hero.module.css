@@ -2,55 +2,15 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   overflow: hidden;
-  background-color: var(--bg-canvas);
-  min-height: 28rem;
-  min-height: clamp(28rem, 78svh, 46rem);
+  background-color: var(--bg-canvas, #faf9f6);
+  min-height: clamp(26rem, 70svh, 42rem);
 }
 
-.scrim {
-  background: linear-gradient(
-    180deg,
-    rgb(250 249 246 / 0.94) 0%,
-    rgb(250 249 246 / 0.86) 60%,
-    rgb(250 249 246 / 0.55) 100%
-  );
-}
-
-@media (min-width: 768px) {
-  .scrim {
-    background: linear-gradient(
-      to right,
-      rgb(250 249 246 / 0.97) 0%,
-      rgb(250 249 246 / 0.91) 45%,
-      rgb(250 249 246 / 0.36) 76%,
-      rgb(250 249 246 / 0.08) 100%
-    );
-  }
-}
-
-:global(html[data-theme='dark']) .scrim,
-:global(html.dark) .scrim {
-  background: linear-gradient(
-    180deg,
-    rgb(14 16 21 / 0.94) 0%,
-    rgb(14 16 21 / 0.86) 60%,
-    rgb(14 16 21 / 0.58) 100%
-  );
-}
-
-@media (min-width: 768px) {
-  :global(html[data-theme='dark']) .scrim,
-  :global(html.dark) .scrim {
-    background: linear-gradient(
-      to right,
-      rgb(14 16 21 / 0.97) 0%,
-      rgb(14 16 21 / 0.9) 45%,
-      rgb(14 16 21 / 0.38) 76%,
-      rgb(14 16 21 / 0.12) 100%
-    );
-  }
+:global(html[data-theme='dark']) .hero,
+:global(html.dark) .hero {
+  background-color: var(--bg-canvas, #0e1015);
 }
 
 .content {

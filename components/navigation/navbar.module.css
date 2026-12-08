@@ -76,19 +76,20 @@
 }
 
 .floatingPillScrolled {
-  box-shadow: 0 4px 0 #18181b;
+  border: 2px solid #18181b;
+  box-shadow: 3px 3px 0px #18181b;
 }
 
 @media (min-width: 768px) {
   .floatingPill {
     border-radius: 2px;
     border: 2px solid var(--border-pixel, #18181b);
-    box-shadow: 3px 3px 0 #18181b;
+    box-shadow: 3px 3px 0px #18181b;
   }
 
   .floatingPillScrolled {
-    border-color: var(--border-pixel, #18181b);
-    box-shadow: 4px 4px 0 #18181b;
+    border: 2px solid #18181b;
+    box-shadow: 3px 3px 0px #18181b;
   }
 }
 
@@ -193,7 +194,7 @@
 .dragHandle {
   width: 2.5rem;
   height: 0.25rem;
-  border-radius: 9999px;
+  border-radius: 2px;
   background-color: var(--border-strong, #d4d0c8);
 }
 
@@ -312,8 +313,8 @@
   }
 
   :global(html[data-theme='dark']) .floatingPillScrolled {
-    border-color: #f97316;
-    box-shadow: 4px 4px 0 #07080b, 0 0 12px rgba(249, 115, 22, 0.22);
+    border-color: #2e3440;
+    box-shadow: 3px 3px 0px #07080b, inset 0 1px 0 rgba(249, 115, 22, 0.38);
   }
 }
 

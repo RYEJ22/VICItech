@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 
 // ── Types ──
@@ -58,6 +58,9 @@ export function PixelCoreVideo({
     dark: false,
     reducedMotion: true,
   });
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -87,14 +90,47 @@ export function PixelCoreVideo({
   const activeVideoSrc = envState.dark ? darkVideoSrc : lightVideoSrc;
   const activePosterSrc = envState.dark ? darkPosterSrc : lightPosterSrc;
 
+  useEffect(() => {
+    setVideoReady(false);
+    setVideoFailed(false);
+  }, [activeVideoSrc]);
+
+  useEffect(() => {
+    if (!showVideo || videoFailed) return;
+    const node = videoRef.current;
+    if (!node) return;
+    node.play().catch(() => {});
+  }, [showVideo, videoFailed, activeVideoSrc]);
+
   return (
-    <figure className={`vt-pixel-frame overflow-hidden rounded-xl bg-surface ${className}`}>
+    <figure
+      className={`vt-pixel-frame overflow-hidden rounded-[2px] border-2 border-[#18181B] bg-surface shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] ${className}`}
+    >
       <div
         className="relative w-full overflow-hidden bg-subtle"
         style={{ aspectRatio: `${width} / ${height}` }}
       >
-        {showVideo ? (
+        <img
+          src={lightPosterSrc}
+          alt={alt}
+          width={width}
+          height={height}
+          loading="eager"
+          decoding="async"
+          className="vt-pixel-art block h-full w-full select-none object-cover dark:hidden"
+        />
+        <img
+          src={darkPosterSrc}
+          alt={alt}
+          width={width}
+          height={height}
+          loading="eager"
+          decoding="async"
+          className="vt-pixel-art hidden h-full w-full select-none object-cover dark:block"
+        />
+        {showVideo && !videoFailed ? (
           <video
+            ref={videoRef}
             key={activeVideoSrc}
             src={activeVideoSrc}
             poster={activePosterSrc}
@@ -104,35 +140,19 @@ export function PixelCoreVideo({
             loop
             muted
             playsInline
-            preload="metadata"
+            preload="auto"
+            onLoadedData={() => setVideoReady(true)}
+            onPlaying={() => setVideoReady(true)}
+            onError={() => setVideoFailed(true)}
             aria-label={alt}
-            className="vt-pixel-art block h-full w-full object-cover"
+            className={`vt-pixel-art absolute inset-0 block h-full w-full object-cover transition-opacity duration-200 ${
+              videoReady ? 'opacity-100' : 'opacity-0'
+            }`}
           />
-        ) : (
-          <>
-            <img
-              src={lightPosterSrc}
-              alt={alt}
-              width={width}
-              height={height}
-              loading="lazy"
-              decoding="async"
-              className="vt-pixel-art block h-full w-full select-none object-cover dark:hidden"
-            />
-            <img
-              src={darkPosterSrc}
-              alt={alt}
-              width={width}
-              height={height}
-              loading="lazy"
-              decoding="async"
-              className="vt-pixel-art hidden h-full w-full select-none object-cover dark:block"
-            />
-          </>
-        )}
+        ) : null}
       </div>
       {(caption || badgeLabel) && (
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-default bg-surface px-3 py-2">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#18181B] bg-surface px-3 py-2 dark:border-[#2E3440]">
           {caption ? (
             <span className="font-mono text-[11px] font-semibold tracking-wide text-primary">
               {caption}
@@ -143,7 +163,7 @@ export function PixelCoreVideo({
           {badgeLabel ? (
             <span
               data-badge-essential="true"
-              className={`${BADGE_CLASS[badgeVariant]} !px-2 !py-0.5 !text-[10px]`}
+              className={`${BADGE_CLASS[badgeVariant]} rounded-[2px] !px-2 !py-0.5 !text-[10px]`}
             >
               {badgeLabel}
             </span>

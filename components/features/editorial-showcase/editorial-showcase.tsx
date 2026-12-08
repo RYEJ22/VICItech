@@ -90,11 +90,11 @@ function CalloutCard({
 }): ReactElement {
   const content = (
     <div className="flex items-start gap-3">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[2px] border border-default bg-subtle text-accent-primary">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[2px] border-2 border-[#18181B] bg-subtle text-accent-primary dark:border-[#2E3440]">
         <CalloutIcon iconKey={item.iconKey} className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <span className={badgeClass(item.badgeVariant)}>{item.badgeLabel}</span>
+        <span className={`${badgeClass(item.badgeVariant)} rounded-[2px]`}>{item.badgeLabel}</span>
         <h3 className="tracking-tight mt-2 font-sans text-base font-bold text-primary [text-wrap:balance]">
           {item.title}
         </h3>
@@ -104,7 +104,7 @@ function CalloutCard({
   );
 
   const sharedClasses =
-    'block min-h-11 w-full rounded-[2px] border-2 border-default bg-surface p-4 text-left shadow-[3px_3px_0px_var(--border-pixel)] transition-all hover:border-accent-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
+    'block min-h-11 w-full rounded-[2px] border-2 border-[#18181B] bg-surface p-4 text-left shadow-[3px_3px_0px_#18181B] transition-all hover:border-accent-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60';
 
   if (onNavigate) {
     return (
@@ -159,8 +159,8 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
 
         {/* Editorial Manifesto Band */}
         <RevealOnScroll>
-        <div className={`rounded-xl px-6 py-10 text-center sm:px-10 sm:py-14 ${styles.manifestoBand ?? ''}`}>
-          <span className="inline-flex items-center rounded-full border border-accent-primary/25 bg-surface px-3.5 py-1 text-xs font-semibold text-accent-hover shadow-card">
+        <div className={`rounded-[2px] border-2 border-[#18181B] px-6 py-10 text-center shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] sm:px-10 sm:py-14 ${styles.manifestoBand ?? ''}`}>
+          <span className="inline-flex items-center rounded-[2px] border-2 border-[#18181B] bg-surface px-3.5 py-1 text-xs font-semibold text-accent-hover shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B]">
             {s.manifestoBadge}
           </span>
           <h2 className="mx-auto mt-5 max-w-3xl font-sans text-3xl font-extrabold leading-tight tracking-tight text-primary [text-wrap:balance] sm:text-4xl">
@@ -171,7 +171,7 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
               <button
                 type="button"
                 onClick={() => onNavigate(SHOWCASE_MANIFESTO.ctaModule)}
-                className="vt-motion-press inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-6 py-2.5 text-sm font-semibold text-white shadow-card transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[#18181B] bg-accent-primary px-6 py-2.5 text-sm font-semibold text-white shadow-[3px_3px_0px_#18181B] transition-all duration-200 ease-smooth hover:bg-accent-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
               >
                 <span>{s.manifestoPrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -179,7 +179,7 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
             ) : (
               <Link
                 href={resolveShowcaseHref(SHOWCASE_MANIFESTO.ctaModule)}
-                className="vt-motion-press inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-primary px-6 py-2.5 text-sm font-semibold text-white shadow-card transition-all duration-200 ease-smooth hover:bg-accent-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+                className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[#18181B] bg-accent-primary px-6 py-2.5 text-sm font-semibold text-white shadow-[3px_3px_0px_#18181B] transition-all duration-200 ease-smooth hover:bg-accent-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
               >
                 <span>{s.manifestoPrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -187,7 +187,7 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
             )}
             <Link
               href={SHOWCASE_MANIFESTO.secondaryHref}
-              className="vt-motion-press inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-surface px-5 py-2.5 text-sm font-semibold text-primary transition-all duration-200 ease-smooth hover:bg-subtle active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
+              className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[#18181B] bg-surface px-5 py-2.5 text-sm font-semibold text-primary shadow-[3px_3px_0px_#18181B] transition-all duration-200 ease-smooth hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50"
             >
               <span>{s.manifestoSecondaryCta}</span>
             </Link>
@@ -199,15 +199,15 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
 
         {/* Reference 00:09–00:13: 4-Corner Hardware Diagram with Technical Callouts */}
         <RevealOnScroll>
-        <div className={`rounded-xl p-5 sm:p-8 ${styles.diagramFrame ?? ''}`}>
+        <div className={`rounded-[2px] border-2 border-[#18181B] p-5 shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] sm:p-8 ${styles.diagramFrame ?? ''}`}>
           <div className="mb-6 max-w-2xl">
-            <span className="vt-badge-simulated">{s.diagramBadge}</span>
+            <span className="vt-badge-simulated rounded-[2px]">{s.diagramBadge}</span>
             <h2 className="tracking-tight mt-3 font-sans text-2xl font-bold text-primary [text-wrap:balance] sm:text-3xl">
               {s.diagramHeadline}
             </h2>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-12 lg:items-center">
+          <div className="grid gap-3 lg:grid-cols-12 lg:items-center lg:gap-4">
             <div className="space-y-4 lg:col-span-4">
               {leftCallouts.map((item) => (
                 <div key={item.id} className="group relative flex items-center gap-2">
@@ -220,6 +220,12 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
                 </div>
               ))}
             </div>
+
+            <LiveCableConnector
+              orientation="vertical"
+              pulseOnHover
+              className="my-1 flex lg:hidden"
+            />
 
             <div className="lg:col-span-4">
               <PixelCoreVideo
@@ -236,6 +242,12 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
                 className="mx-auto w-full max-w-sm"
               />
             </div>
+
+            <LiveCableConnector
+              orientation="vertical"
+              pulseOnHover
+              className="my-1 flex lg:hidden"
+            />
 
             <div className="space-y-4 lg:col-span-4">
               {rightCallouts.map((item) => (
@@ -269,7 +281,7 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
 
         {/* Reference 00:28–00:30: Closing Watermark Banner CTA */}
         <RevealOnScroll>
-        <div className={`rounded-xl p-6 sm:p-10 ${styles.watermarkBanner ?? ''}`}>
+        <div className={`rounded-[2px] border-2 border-[#18181B] p-6 shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] sm:p-10 ${styles.watermarkBanner ?? ''}`}>
           <svg
             aria-hidden="true"
             focusable="false"
@@ -300,14 +312,14 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/community"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-cta-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-primary inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[#18181B] bg-accent-cta px-5 py-2.5 text-sm font-semibold text-white shadow-[3px_3px_0px_#18181B] transition hover:bg-accent-cta-hover active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <span>{s.closingPrimaryCta}</span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </Link>
               <Link
                 href="/partners"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-default bg-subtle px-5 py-2.5 text-sm font-medium text-primary transition hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+                className="vt-motion-press vt-btn-ghost inline-flex min-h-11 items-center gap-2 rounded-[2px] border-2 border-[#18181B] bg-subtle px-5 py-2.5 text-sm font-medium text-primary shadow-[3px_3px_0px_#18181B] transition hover:bg-canvas active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
               >
                 <span>{s.closingSecondaryCta}</span>
               </Link>
