@@ -1,7 +1,7 @@
 'use client';
 
 import { Pause, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
@@ -22,18 +22,30 @@ function readBackdropEnvironment(): BackdropEnvironment {
 }
 
 /**
- * Renders headless-rendered `pixelcore` Hero backdrop artwork (`hero-pixel-light/dark.{mp4,png}`)
- * with static PNG fallback for SSR, reduced-motion preferences, hidden tabs, and user pause.
+ * Renders headless-rendered `pixelcore` full-bleed Hero workshop backdrop
+ * (`hero-fullbleed-light/dark.{png,mp4}`) with permanent static PNG base layers,
+ * IntersectionObserver viewport pausing, and reduced-motion compliance.
  */
 export function HeroPixelBackdrop(): ReactElement {
   const { t } = useLanguage();
+  const containerRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   const [envState, setEnvState] = useState<BackdropEnvironment>({
     dark: false,
     reducedMotion: true,
   });
   const [isPageVisible, setIsPageVisible] = useState(true);
+  const [isInViewport, setIsInViewport] = useState(true);
   const [isUserPaused, setIsUserPaused] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const activeVideoSrc = envState.dark
+    ? '/images/pixel/hero-fullbleed-dark.mp4'
+    : '/images/pixel/hero-fullbleed-light.mp4';
+  const activePosterSrc = envState.dark
+    ? '/images/pixel/hero-fullbleed-dark.png'
+    : '/images/pixel/hero-fullbleed-light.png';
 
   useEffect(() => {
     setMounted(true);
@@ -43,8 +55,8 @@ export function HeroPixelBackdrop(): ReactElement {
     syncEnv();
     syncVisibility();
 
-    const observer = new MutationObserver(syncEnv);
-    observer.observe(document.documentElement, {
+    const mutObserver = new MutationObserver(syncEnv);
+    mutObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme', 'class', 'data-reduced-motion'],
     });
@@ -55,8 +67,21 @@ export function HeroPixelBackdrop(): ReactElement {
     }
     document.addEventListener('visibilitychange', syncVisibility);
 
+    let ioObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && containerRef.current) {
+      ioObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry) setIsInViewport(entry.isIntersecting);
+        },
+        { threshold: 0.05 },
+      );
+      ioObserver.observe(containerRef.current);
+    }
+
     return () => {
-      observer.disconnect();
+      mutObserver.disconnect();
+      ioObserver?.disconnect();
       if (mediaQuery?.removeEventListener) {
         mediaQuery.removeEventListener('change', syncEnv);
       }
@@ -64,19 +89,41 @@ export function HeroPixelBackdrop(): ReactElement {
     };
   }, []);
 
-  const showAnimatedVideo = mounted && !envState.reducedMotion && !isUserPaused && isPageVisible;
-  const activeVideoSrc = envState.dark
-    ? '/images/pixel/hero-pixel-dark.mp4'
-    : '/images/pixel/hero-pixel-light.mp4';
-  const activePosterSrc = envState.dark
-    ? '/images/pixel/hero-pixel-dark.png'
-    : '/images/pixel/hero-pixel-light.png';
+  useEffect(() => {
+    setVideoReady(false);
+    setVideoFailed(false);
+  }, [activeVideoSrc]);
+
+  const showAnimatedVideo =
+    mounted && !envState.reducedMotion && !isUserPaused && isPageVisible && isInViewport && !videoFailed;
 
   return (
     <div
+      ref={containerRef}
       className="pointer-events-none absolute inset-0 z-[1] overflow-hidden"
-      aria-hidden={showAnimatedVideo ? undefined : true}
     >
+      {/* Permanent static PNG base layers for instant SSR / mobile LCP & zero-blank fallback */}
+      <img
+        src="/images/pixel/hero-fullbleed-light.png"
+        alt=""
+        width={960}
+        height={540}
+        loading="eager"
+        decoding="async"
+        aria-hidden="true"
+        className="vt-pixel-art block h-full w-full select-none object-cover object-right dark:hidden"
+      />
+      <img
+        src="/images/pixel/hero-fullbleed-dark.png"
+        alt=""
+        width={960}
+        height={540}
+        loading="eager"
+        decoding="async"
+        aria-hidden="true"
+        className="vt-pixel-art hidden h-full w-full select-none object-cover object-right dark:block"
+      />
+
       {showAnimatedVideo ? (
         <video
           key={activeVideoSrc}
@@ -88,28 +135,14 @@ export function HeroPixelBackdrop(): ReactElement {
           playsInline
           preload="metadata"
           aria-hidden="true"
-          className="vt-pixel-art block h-full w-full select-none object-cover object-right opacity-90 dark:opacity-95"
+          onLoadedData={() => setVideoReady(true)}
+          onPlaying={() => setVideoReady(true)}
+          onError={() => setVideoFailed(true)}
+          className={`vt-pixel-art absolute inset-0 block h-full w-full select-none object-cover object-right transition-opacity duration-200 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
         />
-      ) : (
-        <>
-          <img
-            src="/images/pixel/hero-pixel-light.png"
-            alt=""
-            width={960}
-            height={540}
-            aria-hidden="true"
-            className="vt-pixel-art block h-full w-full select-none object-cover object-right dark:hidden"
-          />
-          <img
-            src="/images/pixel/hero-pixel-dark.png"
-            alt=""
-            width={960}
-            height={540}
-            aria-hidden="true"
-            className="vt-pixel-art hidden h-full w-full select-none object-cover object-right dark:block"
-          />
-        </>
-      )}
+      ) : null}
 
       {mounted && !envState.reducedMotion ? (
         <button
@@ -117,7 +150,7 @@ export function HeroPixelBackdrop(): ReactElement {
           onClick={() => setIsUserPaused((prev) => !prev)}
           aria-pressed={isUserPaused}
           aria-label={isUserPaused ? t.hero.playBg : t.hero.pauseBg}
-          className="pointer-events-auto absolute bottom-3 right-3 z-20 grid h-11 w-11 place-items-center rounded-[2px] border-2 border-[var(--border-pixel)] bg-surface text-primary shadow-[2px_2px_0px_var(--border-pixel)] transition-colors hover:border-accent-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
+          className="pointer-events-auto absolute bottom-4 right-4 z-20 grid h-11 w-11 place-items-center rounded-[2px] border-2 border-[#18181B] bg-surface text-primary shadow-[2px_2px_0px_#18181B] transition-colors hover:border-accent-primary hover:bg-subtle active:translate-x-[2px] active:translate-y-[2px] active:shadow-none dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/60"
         >
           {isUserPaused ? (
             <Play className="h-4 w-4" strokeWidth={2} aria-hidden="true" />

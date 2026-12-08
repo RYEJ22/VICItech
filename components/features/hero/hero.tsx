@@ -7,8 +7,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 
 import { HERO_CONTENT, HERO_SLIDES } from './hero-content';
 import type { HeroContent, HeroSlides } from './hero-content';
-import { PixelArtArtwork } from '@/components/ui/PixelArtArtwork';
-import { PixelGearAccent } from '@/components/ui/PixelGearAccent';
+import { HeroPixelBackdrop } from './hero-pixel-backdrop';
 import { PixelGearIcon } from '@/components/ui/PixelGearIcon';
 import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
 import styles from './hero.module.css';
@@ -49,96 +48,76 @@ export function Hero({
     <>
       <section
         aria-labelledby="hero-heading"
-        className={`relative isolate flex items-end overflow-hidden bg-canvas ${styles.hero}`}
+        className={`relative isolate flex items-center overflow-hidden bg-canvas ${styles.hero}`}
         style={{ position: 'relative', isolation: 'isolate', overflow: 'hidden' }}
       >
+        <HeroPixelBackdrop />
+
+        {/* Left-to-right gradient mask preserving high text contrast over full-bleed pixel art */}
         <div
-          className={`relative z-10 mx-auto w-full max-w-7xl px-4 pb-0 pt-24 sm:px-6 md:pt-28 lg:px-8 ${styles.content}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-[#FAF9F6] via-[#FAF9F6]/85 to-transparent dark:from-[#0E1015] dark:via-[#0E1015]/85 dark:to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[2] bg-[#FAF9F6]/55 dark:bg-[#0E1015]/55 md:hidden"
+        />
+
+        <div
+          className={`relative z-10 mx-auto w-full max-w-7xl px-4 pb-6 pt-24 sm:px-6 md:pt-28 lg:px-8 ${styles.content}`}
           style={{ position: 'relative', zIndex: 10 }}
         >
-          <div className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:gap-10">
-            <div className="min-w-0 max-w-2xl pb-4 lg:col-span-7 lg:pb-12">
-              <p
-                className={`vt-chip inline-flex items-center gap-2 rounded-[2px] border-2 border-[#18181B] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B] ${styles.stagger1}`}
-              >
-                <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
-                <span>{eyebrow}</span>
-              </p>
+          <div className="max-w-xl pb-12 sm:pb-14 lg:max-w-2xl lg:pb-16">
+            <p
+              className={`vt-chip inline-flex items-center gap-2 rounded-[2px] border-2 border-[#18181B] px-3.5 py-1.5 text-xs font-semibold tracking-wide text-primary shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B] ${styles.stagger1}`}
+            >
+              <span className="vt-pixel-led vt-pixel-led-pulse bg-accent-primary" aria-hidden="true" />
+              <span>{eyebrow}</span>
+            </p>
 
-              <h1
-                id="hero-heading"
-                className={`mt-5 text-4xl font-extrabold leading-[1.06] tracking-tight [text-wrap:balance] sm:text-5xl lg:text-[3.5rem] ${styles.headline} ${styles.stagger2}`}
+            <h1
+              id="hero-heading"
+              className={`mt-5 text-4xl font-extrabold leading-[1.06] tracking-tight [text-wrap:balance] sm:text-5xl lg:text-[3.5rem] ${styles.headline} ${styles.stagger2}`}
+            >
+              {headline}
+            </h1>
+            <p
+              className={`mt-5 max-w-[60ch] text-base leading-relaxed sm:text-lg ${styles.description} ${styles.stagger3}`}
+            >
+              {subheadline}
+            </p>
+            <div
+              className={`mt-8 flex flex-wrap items-center gap-3 sm:mt-9 sm:gap-4 ${styles.stagger4}`}
+            >
+              <Link
+                href={primaryCta.href}
+                className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
               >
-                {headline}
-              </h1>
-              <p
-                className={`mt-5 max-w-[60ch] text-base leading-relaxed sm:text-lg ${styles.description} ${styles.stagger3}`}
+                <PixelGearIcon spinning size={14} />
+                <span>{primaryCta.label}</span>
+                <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              </Link>
+              <Link
+                href={secondaryCta.href}
+                className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-[2px] px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
               >
-                {subheadline}
-              </p>
-              <div
-                className={`mt-8 flex flex-wrap items-center gap-3 sm:mt-9 sm:gap-4 ${styles.stagger4}`}
-              >
-                <Link
-                  href={primaryCta.href}
-                  className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-6 text-sm font-semibold sm:text-base ${styles.ctaPrimary}`}
-                >
-                  <PixelGearIcon spinning size={14} />
-                  <span>{primaryCta.label}</span>
-                  <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                </Link>
-                <Link
-                  href={secondaryCta.href}
-                  className={`vt-motion-press motion-reduce:active:transform-none inline-flex min-h-12 items-center justify-center rounded-[2px] px-5 text-sm font-semibold sm:text-base ${styles.ctaSecondary}`}
-                >
-                  {secondaryCta.label}
-                </Link>
-              </div>
-            </div>
-
-            <div className={`min-w-0 lg:col-span-5 ${styles.stagger3}`}>
-              <div className="relative">
-                <PixelGearAccent
-                  count={3}
-                  size="sm"
-                  active
-                  variant="corner"
-                  className="absolute -right-2 -top-2 z-20"
-                />
-                <PixelArtArtwork
-                  lightSrc="/images/pixel/hero-bench-day.png"
-                  darkSrc="/images/pixel/hero-bench-night.png"
-                  width={960}
-                  height={540}
-                  priority
-                  alt={
-                    isEnglish
-                      ? 'ViciTech Hybrid IoT QC Bench Lab with ESP32 sensor rig, gooseneck IR probe, and thermal diagnostic monitor'
-                      : 'Bench Lab Hybrid IoT QC ViciTech dengan rig sensor ESP32, probe IR gooseneck, dan monitor diagnostik termal'
-                  }
-                  caption="BENCH LAB · HYBRID IOT QC RIG"
-                  badgeLabel={isEnglish ? 'IoT Verified Rig' : 'Rig IoT Terverifikasi'}
-                  badgeVariant="live"
-                />
-              </div>
-              <div className="-mt-[2px] flex flex-col items-center pb-0">
-                <div className="inline-flex items-center gap-1.5 rounded-[2px] border-2 border-[#18181B] bg-surface px-2.5 py-1 shadow-[2px_2px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[2px_2px_0px_#07080B]">
-                  <span className="vt-pixel-led vt-pixel-led-pulse bg-status-live" aria-hidden="true" />
-                  <span className="vt-pixel-tag text-primary">
-                    {isEnglish ? 'ESP32 POWER BUS' : 'BUS DAYA ESP32'}
-                  </span>
-                </div>
-                <LiveCableConnector
-                  orientation="vertical"
-                  active
-                  pulseOnHover
-                  className="mx-auto"
-                />
-              </div>
+                {secondaryCta.label}
+              </Link>
             </div>
           </div>
         </div>
       </section>
+
+      {/* Energized pixel power-bus bridge connecting Hero directly into the 4-pillar strip */}
+      <div className="border-t-2 border-[#18181B] bg-surface/95 dark:border-[#2E3440]">
+        <LiveCableConnector
+          orientation="horizontal"
+          active
+          pulseOnHover
+          label={isEnglish ? 'ESP32 POWER BUS · LIVE' : 'BUS DAYA ESP32 · AKTIF'}
+          className="mx-auto max-w-7xl flex-wrap px-4 py-2 sm:flex-nowrap sm:px-6 lg:px-8"
+        />
+      </div>
 
       {/* Sleek Compact Trust Strip */}
       <section

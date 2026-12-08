@@ -2,10 +2,10 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   overflow: hidden;
   background-color: var(--bg-canvas, #faf9f6);
-  min-height: clamp(26rem, 70svh, 42rem);
+  min-height: clamp(27rem, 68svh, 40rem);
 }
 
 :global(html[data-theme='dark']) .hero,
@@ -142,26 +142,30 @@
   animation: none;
 }
 
-:global(html[data-theme='dark']) .ctaPrimary {
+:global(html[data-theme='dark']) .ctaPrimary,
+:global(html.dark) .ctaPrimary {
   border-radius: 2px;
   background: #f97316;
   border: 2px solid #fb923c;
   box-shadow: 3px 3px 0 #07080b, 0 0 10px rgba(249, 115, 22, 0.22);
 }
 
-:global(html[data-theme='dark']) .ctaPrimary:hover {
+:global(html[data-theme='dark']) .ctaPrimary:hover,
+:global(html.dark) .ctaPrimary:hover {
   background: #ea580c;
   border-color: #fdba74;
   transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #07080b, 0 0 14px rgba(249, 115, 22, 0.35);
 }
 
-:global(html[data-theme='dark']) .ctaPrimary:active {
+:global(html[data-theme='dark']) .ctaPrimary:active,
+:global(html.dark) .ctaPrimary:active {
   transform: translate(2px, 2px);
   box-shadow: none;
 }
 
-:global(html[data-theme='dark']) .ctaSecondary {
+:global(html[data-theme='dark']) .ctaSecondary,
+:global(html.dark) .ctaSecondary {
   border-radius: 2px;
   background: #161922;
   color: #f3f4f6;
@@ -169,14 +173,16 @@
   box-shadow: 3px 3px 0 #07080b, inset 0 1px 0 rgba(249, 115, 22, 0.35);
 }
 
-:global(html[data-theme='dark']) .ctaSecondary:hover {
+:global(html[data-theme='dark']) .ctaSecondary:hover,
+:global(html.dark) .ctaSecondary:hover {
   background: #1e222d;
   border-color: #f97316;
   transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #07080b, 0 0 12px rgba(249, 115, 22, 0.24);
 }
 
-:global(html[data-theme='dark']) .ctaSecondary:active {
+:global(html[data-theme='dark']) .ctaSecondary:active,
+:global(html.dark) .ctaSecondary:active {
   transform: translate(2px, 2px);
   box-shadow: none;
 }
@@ -184,7 +190,11 @@
 :global(html[data-theme='dark'][data-reduced-motion='true']) .ctaPrimary:hover,
 :global(html[data-theme='dark'][data-reduced-motion='true']) .ctaPrimary:active,
 :global(html[data-theme='dark'][data-reduced-motion='true']) .ctaSecondary:hover,
-:global(html[data-theme='dark'][data-reduced-motion='true']) .ctaSecondary:active {
+:global(html[data-theme='dark'][data-reduced-motion='true']) .ctaSecondary:active,
+:global(html.dark[data-reduced-motion='true']) .ctaPrimary:hover,
+:global(html.dark[data-reduced-motion='true']) .ctaPrimary:active,
+:global(html.dark[data-reduced-motion='true']) .ctaSecondary:hover,
+:global(html.dark[data-reduced-motion='true']) .ctaSecondary:active {
   transform: none;
 }
 
