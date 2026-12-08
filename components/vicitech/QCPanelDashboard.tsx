@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Activity, Cpu, Radio, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 import { PixelArtArtwork } from "@/components/ui/PixelArtArtwork";
-import { PixelCoreVideo } from "@/components/ui/PixelCoreVideo";
+import { CoreMechanismVisual } from "@/components/ui/CoreMechanismVisual";
 import { PixelGearDivider } from "@/components/ui/PixelGearDivider";
 import { LiveCableConnector } from "@/components/ui/LiveCableConnector";
 import { PixelGearAccent } from "@/components/ui/PixelGearAccent";
@@ -220,13 +220,8 @@ export default function QCPanelDashboard() {
                 {sourceMeta.description}
               </p>
             </SpotlightCard>
-            <PixelCoreVideo
-              lightVideoSrc="/images/pixel/vicitech-core-light.mp4"
-              darkVideoSrc="/images/pixel/vicitech-core-dark.mp4"
-              lightPosterSrc="/images/pixel/vicitech-core-light.png"
-              darkPosterSrc="/images/pixel/vicitech-core-dark.png"
-              width={640}
-              height={360}
+            <CoreMechanismVisual
+              active={telemetrySource === "esp32" || telemetrySource === "admin_simulation"}
               alt={
                 isEnglish
                   ? "ViciTech Core Mechanism gears transmitting power surge to ESP32 sensor"

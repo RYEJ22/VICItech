@@ -1900,7 +1900,7 @@ html[data-pixel-intensity='subtle'] .vt-badge-sample {
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  border-radius: 9999px;
+  border-radius: 2px;
 }
 
 html[data-pixel-intensity='subtle'] .vt-card,
@@ -1923,17 +1923,17 @@ html[data-pixel-intensity='subtle'] .vt-btn-ghost {
 }
 
 html[data-pixel-intensity='subtle'] .vt-badge-live {
-  border-width: 1px;
+  border-width: 2px;
   box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
 }
 
 html[data-pixel-intensity='subtle'] .vt-badge-simulated {
-  border-width: 1px;
+  border-width: 2px;
   box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.32);
 }
 
 html[data-pixel-intensity='subtle'] .vt-badge-sample {
-  border-width: 1px;
+  border-width: 2px;
   box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.36);
 }
 

@@ -15,7 +15,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { RevealOnScroll } from '@/components/ui/RevealOnScroll';
 import { PixelGearDivider } from '@/components/ui/PixelGearDivider';
 import { LiveCableConnector } from '@/components/ui/LiveCableConnector';
-import { PixelCoreVideo } from '@/components/ui/PixelCoreVideo';
+import { CoreMechanismVisual } from '@/components/ui/CoreMechanismVisual';
 import {
   SHOWCASE_MANIFESTO,
   SHOWCASE_PILLAR_ROWS,
@@ -201,7 +201,7 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
         <RevealOnScroll>
         <div className={`rounded-[2px] border-2 border-[#18181B] p-5 shadow-[3px_3px_0px_#18181B] dark:border-[#2E3440] dark:shadow-[3px_3px_0px_#07080B] sm:p-8 ${styles.diagramFrame ?? ''}`}>
           <div className="mb-6 max-w-2xl">
-            <span className="vt-badge-simulated rounded-[2px]">{s.diagramBadge}</span>
+            <span className="vt-badge-simulated !rounded-[2px] border-2">{s.diagramBadge}</span>
             <h2 className="tracking-tight mt-3 font-sans text-2xl font-bold text-primary [text-wrap:balance] sm:text-3xl">
               {s.diagramHeadline}
             </h2>
@@ -228,13 +228,8 @@ export function EditorialShowcase({ onNavigate }: EditorialShowcaseProps): React
             />
 
             <div className="lg:col-span-4">
-              <PixelCoreVideo
-                lightVideoSrc="/images/pixel/vicitech-core-light.mp4"
-                darkVideoSrc="/images/pixel/vicitech-core-dark.mp4"
-                lightPosterSrc="/images/pixel/vicitech-core-light.png"
-                darkPosterSrc="/images/pixel/vicitech-core-dark.png"
-                width={640}
-                height={360}
+              <CoreMechanismVisual
+                active
                 alt="Mekanisme gir ViciTech Core terhubung kabel daya berpulsa listrik ke modul sensor ESP32"
                 caption="CORE MECHANISM · GEAR + ESP32 SURGE"
                 badgeLabel={s.diagramBadge}
